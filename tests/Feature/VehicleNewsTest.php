@@ -74,7 +74,7 @@ class VehicleNewsTest extends TestCase
                 str_contains($request->url(), 'rappelconso') => Http::response(['results' => [[
                     'marque_produit' => 'volkswagen',
                     'modeles_ou_references' => 'atlas, tiguan allspace voiture particulière.',
-                    'identification_produits' => "['28.11.2016 - 22.09.2018$$$$']",
+                    'identification_produits' => ['28.11.2016 - 22.09.2018$$$$'],
                     'motif_rappel' => 'corrosion d\'un boulon de crémaillère de direction',
                     'risques_encourus' => 'blessures',
                     'date_publication' => '2026-11-17T08:03:41+00:00',

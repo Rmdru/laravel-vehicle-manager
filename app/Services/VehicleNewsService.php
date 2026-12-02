@@ -10,6 +10,7 @@ use App\Enums\VehicleStatus;
 use App\Models\Vehicle;
 use App\Models\VehicleNews;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -296,8 +297,8 @@ class VehicleNewsService
                     ->filter()
                     ->values()
                     ->all();
-                // Such as "['13.07.2022 - 06.06.2025$$$$']": when the recalled vehicles were built.
-                preg_match_all('/\d{2}\.\d{2}\.(\d{4})/', (string) ($record['identification_produits'] ?? ''), $years);
+                // Such as ['13.07.2022 - 06.06.2025$$$$'], a list: when the recalled vehicles were built.
+                preg_match_all('/\d{2}\.\d{2}\.(\d{4})/', implode(' ', Arr::flatten(Arr::wrap($record['identification_produits'] ?? null))), $years);
 
                 VehicleNews::create([
                     'url_hash' => VehicleNews::hash($url),
