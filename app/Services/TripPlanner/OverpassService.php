@@ -9,6 +9,7 @@ use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 class OverpassService
@@ -114,8 +115,9 @@ class OverpassService
 
             foreach ($batch as $key => $server) {
                 $response = $responses[(string) $key] ?? null;
+                $error = $this->error($response);
 
-                if ($response instanceof Response && $response->ok() && is_array($response->json('elements'))) {
+                if ($error === null) {
                     $results[$key] = $response->json('elements');
                     $pending = array_values(array_diff($pending, [$key]));
 
@@ -125,7 +127,7 @@ class OverpassService
                 Log::warning('Overpass request failed.', [
                     'server' => $servers[$server],
                     'status' => $response instanceof Response ? $response->status() : null,
-                    'message' => $response instanceof Throwable ? $response->getMessage() : null,
+                    'message' => $error,
                 ]);
 
                 if (count($tried[$key]) >= count($servers)) {
@@ -140,6 +142,40 @@ class OverpassService
         }
 
         return $results;
+    }
+
+    /**
+     * Why a request failed, or null when it succeeded. A server that cannot
+     * run a query often still answers with status 200: with an error page
+     * when its database is down, or with the elements found so far and a
+     * remark when the query timed out or ran out of memory. Those elements
+     * are incomplete, and would be kept as all the places of the tiles.
+     */
+    private function error(mixed $response): ?string
+    {
+        if ($response instanceof Throwable) {
+            return $response->getMessage();
+        }
+
+        if (! $response instanceof Response) {
+            return 'No response';
+        }
+
+        $remark = $response->json('remark');
+
+        if (is_string($remark) && str_contains($remark, 'error')) {
+            return $remark;
+        }
+
+        if ($response->ok() && is_array($response->json('elements'))) {
+            return null;
+        }
+
+        $body = $response->body();
+
+        return Str::limit(trim((string) preg_replace('/\s+/', ' ', strip_tags(
+            preg_match('#Error</strong>:(.*?)</p>#s', $body, $match) ? $match[1] : $body,
+        ))), 200);
     }
 
     /**

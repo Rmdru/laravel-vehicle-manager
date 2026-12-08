@@ -214,6 +214,14 @@ class VehicleTest extends TestCase
         $this->assertSame(Transmission::Automatic, $vehicle->transmission);
     }
 
+    public function test_a_vehicle_can_be_turned_into_an_array()
+    {
+        $vehicle = $this->signInWithVehicle(['transmission' => 'automatic']);
+
+        $this->assertSame('automatic', json_decode($vehicle->toJson(), true)['transmission']);
+        $this->assertSame(Transmission::Automatic, $vehicle->toArray()['transmission']);
+    }
+
     public function test_the_push_notifications_are_chosen_per_vehicle_in_its_form()
     {
         $vehicle = $this->signInWithVehicle();

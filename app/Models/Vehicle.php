@@ -70,7 +70,8 @@ class Vehicle extends Model
     ];
 
     protected $casts = [
-        'transmission' => Transmission::class,
+        // No cast for the transmission: its accessor and mutator below make the
+        // enum. Both together break turning a vehicle into an array or JSON.
         'purchase_date' => 'date:Y-m-d',
         'construction_date' => 'date:Y-m-d',
         'fuel_types' => 'array',

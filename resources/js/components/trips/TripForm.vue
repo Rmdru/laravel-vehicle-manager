@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import type { InertiaForm } from '@inertiajs/vue3';
+import { useDraggable } from 'vue-draggable-plus';
+import type { SortableEvent } from 'vue-draggable-plus';
+import { nextTick, ref, useTemplateRef, watch } from 'vue';
 import AppIcon from '@/components/AppIcon.vue';
 import SectionCard from '@/components/SectionCard.vue';
 import PlaceInput from '@/components/trips/PlaceInput.vue';
@@ -67,16 +70,80 @@ function setNow() {
     props.form.timeAt = `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
 
+// A key per place that moves along with it, so that a place keeps its row
+// while the rows are dragged around: an empty place has nothing to key on.
+let nextKey = 0;
+const keys = ref<number[]>([]);
+
+watch(
+    () => props.form.waypoints.length,
+    (length) => {
+        if (keys.value.length !== length) {
+            keys.value = Array.from({ length }, () => nextKey++);
+        }
+    },
+    { immediate: true },
+);
+
 function addWaypoint() {
-    props.form.waypoints.splice(props.form.waypoints.length - 1, 0, null);
+    const at = props.form.waypoints.length - 1;
+    keys.value.splice(at, 0, nextKey++);
+    props.form.waypoints.splice(at, 0, null);
 }
 
 function removeWaypoint(index: number) {
+    keys.value.splice(index, 1);
     props.form.waypoints.splice(index, 1);
 }
 
 function reverse() {
+    keys.value.reverse();
     props.form.waypoints.reverse();
+}
+
+function move(from: number, to: number) {
+    if (from === to || to < 0 || to >= props.form.waypoints.length) {
+        return;
+    }
+
+    keys.value.splice(to, 0, ...keys.value.splice(from, 1));
+    props.form.waypoints.splice(to, 0, ...props.form.waypoints.splice(from, 1));
+}
+
+// Dragged by the handle only, so that the field can still be typed in and
+// its text selected. Vue draws the rows in their new order: the row the
+// dragging moved goes back first.
+const list = useTemplateRef<HTMLElement>('list');
+
+useDraggable(list, {
+    handle: '[data-drag-handle]',
+    animation: 150,
+    onUpdate(event: SortableEvent) {
+        const { from, item, oldIndex, newIndex } = event;
+
+        if (oldIndex === undefined || newIndex === undefined) {
+            return;
+        }
+
+        item.remove();
+        from.insertBefore(item, from.children[oldIndex] ?? null);
+        move(oldIndex, newIndex);
+    },
+});
+
+// With the arrow keys on the handle, which keeps the focus at its new place.
+async function moveByKey(index: number, step: number) {
+    const to = index + step;
+
+    if (to < 0 || to >= props.form.waypoints.length) {
+        return;
+    }
+
+    move(index, to);
+    await nextTick();
+    list.value
+        ?.querySelectorAll<HTMLElement>('[data-drag-handle]')
+        [to]?.focus();
 }
 </script>
 
@@ -84,82 +151,99 @@ function reverse() {
     <SectionCard :title="t('Trip')" icon="mdi:map-marker-path">
         <form class="flex flex-col gap-4" @submit.prevent="emit('submit')">
             <div class="flex flex-col gap-2">
-                <div
-                    v-for="(waypoint, index) in form.waypoints"
-                    :key="index"
-                    class="flex flex-col gap-1"
-                >
-                    <div class="flex items-start gap-2">
-                        <PlaceInput
-                            v-model="form.waypoints[index]"
-                            :geocode-url="geocodeUrl"
-                            :reverse-geocode-url="reverseGeocodeUrl"
-                            :icon="
-                                index === 0
-                                    ? 'mdi:map-marker'
-                                    : index === form.waypoints.length - 1
-                                      ? 'mdi:flag-checkered'
-                                      : 'mdi:map-marker-radius'
-                            "
-                            :placeholder="
-                                index === 0
-                                    ? t('Start')
-                                    : index === form.waypoints.length - 1
-                                      ? t('Destination')
-                                      : t('Stop along the way')
-                            "
-                            :invalid="waypointError(index)"
-                        />
-                        <Button
-                            v-if="
-                                index > 0 && index < form.waypoints.length - 1
-                            "
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            :aria-label="t('Remove')"
-                            @click="removeWaypoint(index)"
-                        >
-                            <AppIcon name="mdi:close" class="size-4" />
-                        </Button>
-                        <Button
-                            v-else-if="index === 0"
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            :aria-label="t('Reverse')"
-                            @click="reverse"
-                        >
-                            <AppIcon name="mdi:swap-vertical" class="size-4" />
-                        </Button>
-                        <span v-else class="size-9 shrink-0" />
-                    </div>
+                <div ref="list" class="flex flex-col gap-2">
                     <div
-                        v-if="
-                            index > 0 &&
-                            index < form.waypoints.length - 1 &&
-                            waypoint
-                        "
-                        class="flex items-center gap-2 pl-8 text-sm text-muted-foreground"
+                        v-for="(waypoint, index) in form.waypoints"
+                        :key="keys[index]"
+                        class="flex flex-col gap-1 bg-card"
                     >
-                        <Label :for="`stay-${index}`">{{
-                            t('Stay (minutes)')
-                        }}</Label>
-                        <Input
-                            :id="`stay-${index}`"
-                            v-model.number="waypoint.stayMinutes"
-                            type="number"
-                            min="0"
-                            max="1440"
-                            class="h-8 w-24 pointer-coarse:h-10"
-                        />
+                        <div class="flex items-start gap-1">
+                            <button
+                                type="button"
+                                data-drag-handle
+                                class="flex h-9 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:cursor-grabbing pointer-coarse:h-10 pointer-coarse:w-7"
+                                :aria-label="t('Drag to change the order')"
+                                :title="t('Drag to change the order')"
+                                @keydown.up.prevent="moveByKey(index, -1)"
+                                @keydown.down.prevent="moveByKey(index, 1)"
+                            >
+                                <AppIcon name="mdi:drag" class="size-4" />
+                            </button>
+                            <PlaceInput
+                                v-model="form.waypoints[index]"
+                                :geocode-url="geocodeUrl"
+                                :reverse-geocode-url="reverseGeocodeUrl"
+                                :icon="
+                                    index === 0
+                                        ? 'mdi:map-marker'
+                                        : index === form.waypoints.length - 1
+                                          ? 'mdi:flag-checkered'
+                                          : 'mdi:map-marker-radius'
+                                "
+                                :placeholder="
+                                    index === 0
+                                        ? t('Start')
+                                        : index === form.waypoints.length - 1
+                                          ? t('Destination')
+                                          : t('Stop along the way')
+                                "
+                                :invalid="waypointError(index)"
+                            />
+                            <Button
+                                v-if="
+                                    index > 0 &&
+                                    index < form.waypoints.length - 1
+                                "
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                :aria-label="t('Remove')"
+                                @click="removeWaypoint(index)"
+                            >
+                                <AppIcon name="mdi:close" class="size-4" />
+                            </Button>
+                            <Button
+                                v-else-if="index === 0"
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                :aria-label="t('Reverse')"
+                                @click="reverse"
+                            >
+                                <AppIcon
+                                    name="mdi:swap-vertical"
+                                    class="size-4"
+                                />
+                            </Button>
+                            <span v-else class="size-9 shrink-0" />
+                        </div>
+                        <div
+                            v-if="
+                                index > 0 &&
+                                index < form.waypoints.length - 1 &&
+                                waypoint
+                            "
+                            class="flex items-center gap-2 pl-14 text-sm text-muted-foreground pointer-coarse:pl-16"
+                        >
+                            <Label :for="`stay-${index}`">{{
+                                t('Stay (minutes)')
+                            }}</Label>
+                            <Input
+                                :id="`stay-${index}`"
+                                v-model.number="waypoint.stayMinutes"
+                                type="number"
+                                min="0"
+                                max="1440"
+                                class="h-8 w-24 pointer-coarse:h-10"
+                            />
+                        </div>
+                        <p
+                            v-if="waypointError(index)"
+                            class="pl-14 text-sm text-destructive pointer-coarse:pl-16"
+                        >
+                            {{ t('Choose a place from the list.') }}
+                        </p>
                     </div>
-                    <p
-                        v-if="waypointError(index)"
-                        class="pl-8 text-sm text-destructive"
-                    >
-                        {{ t('Choose a place from the list.') }}
-                    </p>
                 </div>
                 <Button
                     v-if="form.waypoints.length < 10"

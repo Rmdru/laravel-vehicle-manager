@@ -55,7 +55,9 @@ class FuelComparison
                 return null;
             }
 
+            // Null without a usual gas station, or without a price at it.
             $usual = $this->usual($vehicle, $around);
+            $usualPrice = $usual['price'] ?? null;
             $cheapest = collect($around)->sortBy([['price', 'asc'], ['distance_km', 'asc']])->take((int) config('fuel_advice.nearby_stations'));
 
             return [
@@ -64,8 +66,8 @@ class FuelComparison
                 'stations' => $cheapest->map(fn (array $station) => [
                     ...array_diff_key($station, ['poi' => true]),
                     // Less (negative) or more than at the usual gas station, per liter.
-                    'difference' => $usual['price'] !== null ? round($station['price'] - $usual['price'], 3) : null,
-                    'detour_km' => $usual['price'] !== null ? $this->detourKm($vehicle, $usual['price'] - $station['price']) : null,
+                    'difference' => $usualPrice !== null ? round($station['price'] - $usualPrice, 3) : null,
+                    'detour_km' => $usualPrice !== null ? $this->detourKm($vehicle, $usualPrice - $station['price']) : null,
                 ])->values()->all(),
             ];
         });

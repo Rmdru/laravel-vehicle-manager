@@ -427,6 +427,24 @@ class TripPlannerTest extends TestCase
         $this->assertSame(0, $this->overpassRequests() % count(config('trip_planner.overpass.servers')));
     }
 
+    public function test_an_error_page_or_a_timed_out_query_is_not_kept_as_the_places()
+    {
+        $this->fake([
+            '*api.tomtom.com/routing/*' => Http::response(['routes' => [$this->tomTomRoute()]]),
+            // A server with its database down still answers with status 200.
+            'https://overpass.private.coffee/*' => Http::response('<p><strong style="color:#FF0000">Error</strong>: runtime error: open64: 2 No such file or directory</p>'),
+            '*/api/interpreter' => Http::response([
+                'remark' => 'runtime error: Query timed out in "query" at line 1 after 120 seconds.',
+                'elements' => array_slice($this->overpassElements(), 0, 1),
+            ]),
+        ]);
+        $trip = $this->plan($this->trip($this->signInWithVehicle()));
+
+        $this->assertSame(['no_places'], $trip->plan['routes'][0]['warnings']);
+        $this->assertSame(0, PoiTile::count());
+        $this->assertSame(0, Poi::count());
+    }
+
     public function test_a_planning_of_a_trip_that_changed_in_the_meantime_is_thrown_away()
     {
         $this->fakeApis();

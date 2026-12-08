@@ -289,6 +289,20 @@ class NearbyStationsTest extends TestCase
         $this->assertTrue(app(DashboardService::class)->nearbyStations($vehicle->fresh())['missingHome']);
     }
 
+    public function test_the_cheapest_near_home_are_shown_without_a_usual_gas_station()
+    {
+        $vehicle = $this->parisian();
+        // Each refueled once at another one: none is the usual one.
+        $vehicle->refuelings()->oldest('date')->first()->update(['gas_station' => 'Shell Somewhere']);
+        $this->stations();
+
+        $data = app(DashboardService::class)->nearbyStations($vehicle);
+
+        $this->assertNull($data['usual']);
+        $this->assertSame('Esso Bastille', $data['stations'][0]['name']);
+        $this->assertNull($data['stations'][0]['difference']);
+    }
+
     public function test_the_predictions_tell_the_next_refueling_at_the_cheapest_nearby()
     {
         $vehicle = $this->parisian();

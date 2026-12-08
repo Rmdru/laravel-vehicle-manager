@@ -218,7 +218,7 @@ class Navigation
             'No restaurant was found in time along this route.', 'No toilet was found in time along this route.', 'Not planned',
             'Offers: :features', 'Plan a trip to see the routes, the time it takes and where to stop for a break, a meal or fuel.',
             'Plan again', 'Plan trip', 'Planning the routes and the stops along them. The first time in an area this takes about a minute.',
-            'Planning…', 'Refuel', 'Rest area', 'Rest areas', 'Restaurants', 'Reverse', 'Searching…', 'Service area', 'Service areas',
+            'Planning…', 'Refuel', 'Rest area', 'Rest areas', 'Restaurants', 'Reverse', 'Drag to change the order', 'Searching…', 'Service area', 'Service areas',
             'Start', 'Stay (minutes)', 'Stop along the way', 'Stops', 'Stops :duration', 'Tank at departure (%)', 'Toilets',
             'Toll :distance', 'Toll booth', 'Toll booths', 'Toll roads', 'Traffic delay :duration', 'Vignette: :countries',
             'about :liters l', 'via :roads', 'Coffee', 'Fuel', 'Gas station', 'Parking', 'Restaurant', 'Routes', 'Toilet', 'Vehicle',
