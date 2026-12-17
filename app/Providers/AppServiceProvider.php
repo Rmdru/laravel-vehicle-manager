@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Client\ForceIpv4;
 use App\Models\Accident;
 use App\Models\EnvironmentalSticker;
 use App\Models\Ferry;
@@ -50,6 +51,9 @@ class AppServiceProvider extends ServiceProvider
 
         // The calls of the trip planner to TomTom and Overpass are counted.
         Http::globalMiddleware(ApiUsage::middleware());
+
+        // Gemini refuses the IPv6 address of the server.
+        Http::globalMiddleware(ForceIpv4::middleware());
     }
 
     /**

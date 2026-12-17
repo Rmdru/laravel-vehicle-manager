@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    // Hosts that are called over IPv4 only, separated by commas: Google
+    // refuses the IPv6 address of the server for the Gemini API.
+    'ipv4_only_hosts' => env('IPV4_ONLY_HOSTS', 'generativelanguage.googleapis.com'),
+
 ];
