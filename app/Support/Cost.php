@@ -145,7 +145,7 @@ class Cost
                 'model' => Accident::class,
                 'priceField' => 'total_price',
                 'dateColumn' => 'datetime',
-                'itemField' => 'REPLACE(type, "_", " ")',
+                'itemField' => 'REPLACE(COALESCE(kind, type), "_", " ")',
                 'link' => 'accidents',
                 'icon' => 'fa7-solid:car-burst',
             ],

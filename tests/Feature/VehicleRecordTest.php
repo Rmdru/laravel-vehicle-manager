@@ -18,6 +18,7 @@ use App\Models\Tax;
 use App\Models\Toll;
 use App\Models\Vehicle;
 use App\Models\Vignette;
+use App\Services\TimelineService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -369,6 +370,7 @@ class VehicleRecordTest extends TestCase
         $vehicle = $this->signInWithVehicle();
 
         $this->post(route('accidents.store'), [
+            'kind' => 'collision',
             'type' => 'one_sided',
             'datetime' => '2026-03-01 14:30',
             'location' => 'A2 Utrecht',
@@ -385,6 +387,55 @@ class VehicleRecordTest extends TestCase
         $this->assertEquals(1000, $accident->total_price);
         $this->assertSame('Guard rail', $accident->getAttribute('attributes')[0]['attribute_name']);
         $this->assertSame('not_rollable', $vehicle->refresh()->status);
+    }
+
+    public function test_a_repaired_chip_in_the_windshield_is_recorded_without_an_accident_type()
+    {
+        $vehicle = $this->signInWithVehicle();
+        $data = [
+            'kind' => 'glass',
+            'datetime' => '2026-03-01 14:30',
+            'damage_own' => 75,
+            'damage_own_insured' => 75,
+            // Filled in before the kind was changed: the form no longer shows them.
+            'type' => 'one_sided',
+            'guilty' => true,
+            'damage_others' => 100,
+            'repair' => 'repaired',
+            'repaired_by' => 'Carglass',
+            'repaired_on' => '2026-03-01',
+        ];
+
+        $this->post(route('accidents.store'), [...$data, 'repaired_on' => '2026-02-28'])->assertSessionHasErrors('repaired_on');
+        $this->post(route('accidents.store'), $data)->assertSessionHasNoErrors();
+
+        $damage = $vehicle->accidents()->sole();
+
+        $this->assertEquals(0, $damage->total_price);
+        $this->assertNull($damage->type);
+        $this->assertNull($damage->location);
+        $this->assertNull($damage->damage_others);
+        $this->assertFalse((bool) $damage->guilty);
+
+        $item = app(TimelineService::class)->history($vehicle->fresh())[0]['items'][0];
+        $this->assertSame('Glass damage', $item['heading']);
+        $this->assertSame(['Repaired · Carglass'], array_column($item['badges'], 'title'));
+
+        $this->get(route('accidents.index'))->assertOk()->assertSee('Repaired \u00b7 Carglass', false);
+        $this->get(route('accidents.edit', $damage->id))
+            ->assertInertia(fn (Assert $page) => $page->where('form.defaults.kind', 'glass')->where('form.defaults.repaired_on', '2026-03-01')->etc());
+
+        // A copy is of another damage: not repaired yet.
+        $this->post(route('accidents.duplicate', $damage->id))->assertSessionHasNoErrors();
+        $this->assertSame(1, $vehicle->accidents()->whereNull('repair')->whereNull('repaired_on')->count());
+    }
+
+    public function test_a_collision_needs_a_type_and_a_damage_a_kind()
+    {
+        $this->signInWithVehicle();
+
+        $this->post(route('accidents.store'), ['datetime' => '2026-03-01 14:30'])->assertSessionHasErrors('kind');
+        $this->post(route('accidents.store'), ['kind' => 'collision', 'datetime' => '2026-03-01 14:30'])->assertSessionHasErrors('type');
     }
 
     public function test_the_roads_of_a_toll_are_entered_comma_separated()

@@ -7,6 +7,7 @@ namespace Database\Factories;
 use App\Enums\AccidentAttributeType;
 use App\Enums\AccidentSituation;
 use App\Enums\AccidentType;
+use App\Enums\DamageKind;
 use App\Models\Accident;
 use App\Models\Vehicle;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -26,6 +27,7 @@ class AccidentFactory extends Factory
         return [
             'id' => $this->faker->uuid(),
             'vehicle_id' => Vehicle::factory(),
+            'kind' => DamageKind::Collision->value,
             'type' => $this->faker->randomElement(collect(AccidentType::cases())->pluck('value')->toArray()),
             'location' => $this->faker->words(asText: true),
             'datetime' => $this->faker->dateTimeBetween()->format('Y-m-d H:i:s'),

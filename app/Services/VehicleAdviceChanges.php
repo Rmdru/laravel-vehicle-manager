@@ -58,7 +58,7 @@ class VehicleAdviceChanges
             'reconditionings' => ['reconditioning', fn ($r) => 'Reconditioning of '.$date($r->date).': '.implode(', ', (array) self::scalar($r->type))],
             'insurances' => ['insurance', fn ($i) => trim('Insurance: '.$i->insurance_company.' '.self::scalar($i->type).' from '.$date($i->start_date))],
             'taxes' => ['road_tax', fn ($t) => 'Road tax from '.$date($t->start_date).' to '.$date($t->end_date)],
-            'accidents' => ['accident', fn ($a) => trim('Accident of '.$date($a->datetime).': '.self::scalar($a->type).' '.$text($a->description))],
+            'accidents' => ['accident', fn ($a) => trim('Accident or damage of '.$date($a->datetime).': '.implode(' ', array_filter([self::scalar($a->kind), self::scalar($a->type), self::scalar($a->repair), $a->repaired_by, $text($a->description)])))],
             'vignettes' => ['vignette', fn ($v) => 'Vignette for '.$v->country.' until '.$date($v->end_date)],
             'environmentalStickers' => ['environmental_sticker', fn ($s) => 'Environmental sticker for '.$s->country.' until '.$date($s->end_date)],
             'services' => ['service', fn ($s) => trim('Service of '.$date($s->date).': '.self::scalar($s->type).' '.$s->name)],

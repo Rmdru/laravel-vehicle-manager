@@ -820,7 +820,11 @@ class VehicleAdviceFacts
             ->get()
             ->map(fn ($accident) => array_filter([
                 'date' => Carbon::parse($accident->datetime)->toDateString(),
+                'kind' => $accident->kind?->value,
                 'type' => self::scalar($accident->type),
+                'repair' => $accident->repair?->value,
+                'repaired_by' => $accident->repaired_by,
+                'repaired_on' => $accident->repaired_on?->toDateString(),
                 'description' => filled($accident->description) ? Str::limit(strip_tags((string) $accident->description), self::DESCRIPTION) : null,
             ], fn ($value) => $value !== null && $value !== ''))
             ->values()

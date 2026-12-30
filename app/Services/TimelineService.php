@@ -188,10 +188,13 @@ class TimelineService
         }
 
         foreach ($vehicle->accidents as $accident) {
-            $items->push($this->item($accident, __('Accident'), 'fa7-solid:car-burst', 'accidents', $accident->datetime, [
+            $items->push($this->item($accident, $accident->kind?->getLabel() ?? __('Accident'), $accident->kind?->getIcon() ?? 'fa7-solid:car-burst', 'accidents', $accident->datetime, [
                 'price' => $accident->total_price,
                 'location' => $accident->location,
-                'badges' => [$this->enumBadge(AccidentType::tryFrom((string) $accident->type))],
+                'badges' => [
+                    $this->enumBadge(AccidentType::tryFrom((string) $accident->type)),
+                    $this->badge($accident->repairLabel(), icon: $accident->repair?->getIcon()),
+                ],
             ]));
         }
 

@@ -199,6 +199,7 @@ abstract class VehicleRecordController extends Controller
             $replica->{$this->dateAttribute} = $this->duplicateDate($record->{$this->dateAttribute});
         }
 
+        $this->duplicating($replica);
         $replica->save();
         $this->refreshNotifications();
 
@@ -276,6 +277,14 @@ abstract class VehicleRecordController extends Controller
     protected function prepare(array $data, ?Model $record): array
     {
         return $data;
+    }
+
+    /**
+     * Adjust the copy of a record before it is stored.
+     */
+    protected function duplicating(Model $replica): void
+    {
+        //
     }
 
     protected function saved(Model $record): void

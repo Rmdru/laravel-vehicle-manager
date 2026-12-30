@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\AccidentSituation;
+use App\Enums\DamageKind;
+use App\Enums\DamageRepair;
 use App\Enums\VehicleStatus;
 use App\Forms\AccidentForm;
 use App\Models\Accident;
@@ -27,6 +29,21 @@ class AccidentController extends VehicleRecordController
 
     protected function prepare(array $data, ?Model $record): array
     {
+        // What the form does not show for this kind of damage may still be filled in from before.
+        $kind = DamageKind::from($data['kind']);
+
+        if (! $kind->hasSides()) {
+            $data = [...$data, 'type' => null, 'guilty' => false];
+        }
+
+        if (! $kind->hasOthers()) {
+            $data = [...$data, 'damage_others' => null, 'damage_others_insured' => null];
+        }
+
+        if (! DamageRepair::tryFrom($data['repair'] ?? '')?->isDone()) {
+            $data = [...$data, 'repaired_by' => null, 'repaired_on' => null];
+        }
+
         $data['total_price'] = ((float) ($data['damage_own'] ?? 0) + (float) ($data['damage_others'] ?? 0))
             - ((float) ($data['damage_own_insured'] ?? 0) + (float) ($data['damage_others_insured'] ?? 0));
 
@@ -34,6 +51,12 @@ class AccidentController extends VehicleRecordController
         $data['description'] ??= '';
 
         return $data;
+    }
+
+    protected function duplicating(Model $replica): void
+    {
+        // The repair was of the damage that is copied.
+        $replica->fill(['repair' => null, 'repaired_by' => null, 'repaired_on' => null]);
     }
 
     protected function saved(Model $record): void
@@ -50,7 +73,7 @@ class AccidentController extends VehicleRecordController
 
     protected function singularTitle(): string
     {
-        return __('Accident');
+        return __('Accident or damage');
     }
 
     protected function description(): string

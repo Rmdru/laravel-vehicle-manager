@@ -63,6 +63,7 @@ class DashboardTest extends TestCase
             'primary' => '11 days from now',
             'secondary' => 'We 4 Nov · ± 82% in the tank',
             'icon' => 'ic:round-local-gas-station',
+            'expected' => ['Expected around 4 November 2026'],
         ], $statuses()['Next refueling']);
 
         $this->travelTo('2026-11-06 12:00:00');
@@ -86,6 +87,8 @@ class DashboardTest extends TestCase
         $this->assertStringStartsWith('2.000 km ago (', $status['primary']);
         $this->assertStringEndsWith(' ago)', $status['primary']);
         $this->assertSame('6 months from now', $status['secondary']);
+        $this->assertSame('By time: 24 May 2027', $status['expected'][0]);
+        $this->assertStringStartsWith('By distance: around ', $status['expected'][1]);
     }
 
     public function test_the_costs_chart_has_every_month_with_its_own_costs_on_the_31st()

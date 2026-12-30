@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Accident;
 use App\Models\FuelPrice;
 use App\Models\Refueling;
 use App\Models\Vehicle;
@@ -91,7 +92,7 @@ class DashboardService
     }
 
     /**
-     * @return list<array{title: string, primary: string, secondary: string, icon: string}>
+     * @return list<array{title: string, primary: string, secondary: string, icon: string, expected: list<string>}> With the dates it is expected, in full.
      */
     public function statuses(Vehicle $vehicle): array
     {
@@ -117,22 +118,36 @@ class DashboardService
             // Whichever deadline comes first is the one to show prominently.
             $distanceFirst = $byDistance !== null && $maintenance['due']->lt($maintenance['date']);
 
+            $day = fn (CarbonInterface $date) => $date->isoFormat('D MMMM YYYY');
+            $distanceDate = $byDistance === null ? null : $day(now()->addDays((int) round($maintenance['daysTillDistance'])));
+
             $statuses[] = [
                 'title' => $maintenance['label'],
                 'primary' => $distanceFirst ? $byDistance : $byTime,
                 'secondary' => ($distanceFirst ? $byTime : $byDistance) ?? '',
                 'icon' => 'mdi:car-wrench',
+                'expected' => match (true) {
+                    $distanceDate === null => [__('Expected on :date', ['date' => $day($maintenance['date'])])],
+                    $maintenance['months'] === null => [__('Expected around :date', ['date' => $distanceDate])],
+                    default => [
+                        __('By time: :date', ['date' => $day($maintenance['date'])]),
+                        __('By distance: around :date', ['date' => $distanceDate]),
+                    ],
+                },
             ];
         }
 
         $apk = $vehicle->apk_status;
 
         if (! empty($apk)) {
+            $expires = $vehicle->apkExpiryDate();
+
             $statuses[] = [
                 'title' => __('MOT'),
                 'primary' => str($apk['timeDiffHumans'])->ucfirst()->toString(),
                 'secondary' => '',
                 'icon' => 'ic:baseline-security',
+                'expected' => $expires === null ? [] : [__('Expires on :date', ['date' => $expires->isoFormat('D MMMM YYYY')])],
             ];
         }
 
@@ -149,7 +164,7 @@ class DashboardService
      * When the next refueling (or charge) is expected, by the pace of the
      * refuelings, with what is estimated to be left in the tank.
      *
-     * @return array{title: string, primary: string, secondary: string, icon: string}|null
+     * @return array{title: string, primary: string, secondary: string, icon: string, expected: list<string>}|null
      */
     private function nextRefuelingStatus(Vehicle $vehicle): ?array
     {
@@ -177,6 +192,7 @@ class DashboardService
                 $level === null ? null : __($electric ? '± :percentage% in the battery' : '± :percentage% in the tank', ['percentage' => $level]),
             ])->filter()->implode(' · '),
             'icon' => $electric ? 'mdi:battery-charging' : 'ic:round-local-gas-station',
+            'expected' => [__('Expected around :date', ['date' => $date->isoFormat('D MMMM YYYY')])],
         ];
     }
 
@@ -688,7 +704,8 @@ class DashboardService
         return (string) str(match ($type) {
             'Fuel' => $record->getAttribute('amount').' '.(trans('powertrains')[$vehicle->powertrain]['unit_short'] ?? 'l'),
             'Maintenance' => (string) $record->getAttribute('description'),
-            'Reconditioning', 'Service', 'Accident' => str_replace('_', ' ', (string) $record->getAttribute('type')),
+            'Accident' => $record instanceof Accident && $record->kind ? $record->kind->getLabel() : str_replace('_', ' ', (string) $record->getAttribute('type')),
+            'Reconditioning', 'Service' => str_replace('_', ' ', (string) $record->getAttribute('type')),
             'Insurance' => (string) $record->getAttribute('type'),
             'Parking' => (string) $record->getAttribute('location'),
             'Toll', 'Transport trains & ferry services' => $section(),
