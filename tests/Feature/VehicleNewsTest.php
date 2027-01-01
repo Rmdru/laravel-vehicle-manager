@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Ai\Agents\VehicleAdvisor;
 use App\Ai\Agents\VehicleNewsReader;
+use App\Models\Toll;
 use App\Models\Vehicle;
 use App\Models\VehicleNews;
 use App\Services\VehicleAdviceFacts;
@@ -140,6 +141,39 @@ class VehicleNewsTest extends TestCase
         $ids = array_column(app(VehicleAdviceFacts::class)->for($vehicle->fresh())['news'], 'id');
 
         $this->assertEqualsCanonicalizing(["news:{$general->id}", "news:{$tiguan->id}"], $ids);
+    }
+
+    public function test_news_about_the_toll_is_only_for_who_often_takes_the_road()
+    {
+        $vehicle = $this->golf();
+        $toll = ['country' => 'france', 'road_type' => 'highway', 'type' => 'location', 'start_location' => 'Bridge', 'end_location' => null, 'toll_company' => null, 'price' => 5];
+
+        foreach (['2026-09-01', '2026-10-01', '2026-11-01'] as $date) {
+            Toll::factory()->for($vehicle)->create([...$toll, 'road' => ['A1'], 'start_date' => $date]);
+        }
+
+        // Once is not often.
+        Toll::factory()->for($vehicle)->create([...$toll, 'road' => ['A2'], 'start_date' => '2026-10-01']);
+
+        Http::swap(new Factory);
+        Http::fake(['*rappelconso*' => Http::response(['results' => []]), '*' => Http::response('<html></html>')]);
+        VehicleNewsReader::fake([['articles' => [
+            // A road that was not asked about is left out.
+            $this->article(['kind' => 'rules', 'title' => 'Toll up', 'toll_roads' => ['france A1', 'france A9']]),
+        ]]]);
+
+        $this->artisan('import:vehicle-news')->assertExitCode(0);
+
+        VehicleNewsReader::assertPrompted(fn (AgentPrompt $prompt) => str_contains($prompt->agent->instructions(), '- france A1')
+            && ! str_contains($prompt->agent->instructions(), 'france A2'));
+        $news = VehicleNews::query()->sole();
+        $this->assertSame(['toll_roads' => ['france A1']], $news->applies_to);
+
+        $facts = app(VehicleAdviceFacts::class)->for($vehicle->fresh());
+        $this->assertSame(['france A1'], $facts['news'][0]['toll_roads']);
+        $this->assertEquals(5, $facts['recurring_tolls'][0]['latest_price_eur']);
+
+        $this->assertFalse($news->appliesTo($this->golf()));
     }
 
     public function test_a_tip_about_the_news_tells_where_it_comes_from_and_there_are_only_so_many()

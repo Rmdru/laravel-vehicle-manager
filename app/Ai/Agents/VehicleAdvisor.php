@@ -157,6 +157,9 @@ class VehicleAdvisor implements Agent, HasStructuredOutput
             of vehicle). Give the id of the article as news_id, and say in the body where it comes from ("according
             to …"); a recall of the EU applies only when the model and the years match this vehicle. Never base a
             generic tip on an article. Otherwise news_id is an empty string.
+            An article with toll_roads is about the toll on a road the owner often pays for: tell the new price and the
+            day it changes only as the article gives them, and what recurring_tolls says the owner paid last
+            (latest_price_eur). Leave it out when the owner already pays the new price.
             previous_suggestions are the tips of the previous advice the owner did not handle yet. Do not simply
             repeat them: the owner has seen them already. Prefer rotating them out in favor of fresh angles or fewer
             suggestions. Only repeat an unhandled suggestion if it is urgent (high priority) or a critical deadline

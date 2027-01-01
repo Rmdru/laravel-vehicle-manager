@@ -719,9 +719,9 @@ class VehicleAdviceFacts
     private function recurringTolls(Vehicle $vehicle): array
     {
         return $this->recurring(
-            $vehicle->tolls()->where('start_date', '>=', today()->subYear())->get(),
+            $vehicle->tolls()->where('start_date', '>=', today()->subYear())->orderBy('start_date')->get(),
             fn ($toll) => trim(implode(' ', array_filter([$toll->country, implode(' ', (array) $toll->road), $toll->start_location && $toll->end_location ? "{$toll->start_location} – {$toll->end_location}" : null, $toll->toll_company]))),
-            fn ($toll) => array_filter(['payment_method' => self::scalar($toll->payment_method), 'type' => self::scalar($toll->type)]),
+            fn ($toll) => array_filter(['latest_price_eur' => round((float) $toll->price, 2), 'payment_method' => self::scalar($toll->payment_method), 'type' => self::scalar($toll->type)]),
             2,
         );
     }

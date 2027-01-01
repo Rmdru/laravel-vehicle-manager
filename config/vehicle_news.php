@@ -52,6 +52,9 @@ return [
             ['type' => 'page', 'url' => 'https://www.rijksoverheid.nl/onderwerpen/auto'],
             ['type' => 'page', 'url' => 'https://www.anwb.nl/auto/nieuws'],
             ['type' => 'page', 'url' => 'https://www.anwb.nl/auto/onderhoud-en-reparatie'],
+            // Of the roads, such as a change of the toll. Checked on 2027-01-01.
+            ['type' => 'page', 'url' => 'https://www.anwb.nl/verkeer/nieuws'],
+            ['type' => 'page', 'url' => 'https://www.rijksoverheid.nl/onderwerpen/wegen'],
             ['type' => 'page', 'url' => 'https://www.autoweek.nl/autonieuws/'],
             ['type' => 'page', 'url' => 'https://www.consumentenbond.nl/auto'],
             ['type' => 'page', 'url' => 'https://www.kassa.nl/onderwerp/auto'],

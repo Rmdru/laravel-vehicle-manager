@@ -65,9 +65,11 @@ class MonthlySummarizer implements Agent, HasStructuredOutput
             costs.running_eur
             are the costs of driving (fuel, parking, toll, ferries), costs.fixed_eur those that are the same every
             month (insurance, road tax), costs.incidental_eur those that only come now and then (maintenance, washing,
-            a fine, a vignette), by type. Explain a high total by its incidental costs rather than calling the month
+            a fine, a vignette), by type. costs.notable_eur are the running costs clearly above their average month
+            (usual_eur) and the fixed costs that changed since the month before (previous_month_eur), by type; a 0 means
+            there were none. Explain a high total by its incidental and notable costs rather than calling the month
             expensive. What the refuelings of a month cost depends on when they happen to fall: compare the fuel by
-            costs.fuel_per_km_eur against costs.average_fuel_per_km_eur, never by its total. Compare the total with
+            costs.fuel_per_km_eur against costs.average_fuel_per_km_eur, never by its total, unless Fuel is in costs.notable_eur. Compare the total with
             costs.average_month_total_eur for a previous_month, a full month, and with
             costs.average_to_date_total_eur (the average up to the same day of the month) for a month_to_date. consumption is the average consumption of the refuelings of the period, against the year
             before. upcoming are the deadlines in the coming weeks, components of the maintenance plan included; they are listed below your text already, so do not

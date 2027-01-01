@@ -37,6 +37,7 @@ import PeriodFilter from '@/components/PeriodFilter.vue';
 import PowertrainComparison from '@/components/PowertrainComparison.vue';
 import type { PowertrainComparisonData } from '@/components/PowertrainComparison.vue';
 import SectionCard from '@/components/SectionCard.vue';
+import TapTooltip from '@/components/TapTooltip.vue';
 import TollSections from '@/components/TollSections.vue';
 import type { TollSectionsData } from '@/components/TollSections.vue';
 import { Button } from '@/components/ui/button';
@@ -47,12 +48,6 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 import VehicleAdvice from '@/components/VehicleAdvice.vue';
 import type { VehicleAdviceData } from '@/components/VehicleAdvice.vue';
 import WashingCosts from '@/components/WashingCosts.vue';
@@ -124,7 +119,7 @@ const props = defineProps<{
         primary: string;
         secondary: string;
         icon: string;
-        // The dates it is expected, in full: shown on hover.
+        // The dates it is expected, in full: shown on hover or a tap.
         expected: string[];
     }[];
     stats?: {
@@ -469,45 +464,40 @@ const label = (key: string) => {
                     v-if="statuses?.length"
                     class="flex-1 basis-72 divide-y self-center rounded-lg border"
                 >
-                    <TooltipProvider>
-                        <Tooltip v-for="status in statuses" :key="status.title">
-                            <TooltipTrigger as-child>
-                                <li
-                                    tabindex="0"
-                                    class="flex items-center gap-3 px-3.5 py-2.5"
+                    <TapTooltip
+                        v-for="status in statuses"
+                        :key="status.title"
+                        :lines="status.expected"
+                    >
+                        <li
+                            tabindex="0"
+                            class="flex items-center gap-3 px-3.5 py-2.5"
+                        >
+                            <AppIcon
+                                :name="status.icon"
+                                class="size-4 shrink-0 text-muted-foreground"
+                            />
+                            <span
+                                class="shrink-0 text-sm whitespace-nowrap text-muted-foreground"
+                            >
+                                {{ status.title }}
+                            </span>
+                            <!-- On a phone the value wraps, not the name of the status. -->
+                            <span class="min-w-0 flex-1 text-right">
+                                <span
+                                    class="block text-sm leading-snug font-semibold"
                                 >
-                                    <AppIcon
-                                        :name="status.icon"
-                                        class="size-4 shrink-0 text-muted-foreground"
-                                    />
-                                    <span
-                                        class="shrink-0 text-sm whitespace-nowrap text-muted-foreground"
-                                    >
-                                        {{ status.title }}
-                                    </span>
-                                    <!-- On a phone the value wraps, not the name of the status. -->
-                                    <span class="min-w-0 flex-1 text-right">
-                                        <span
-                                            class="block text-sm leading-snug font-semibold"
-                                        >
-                                            {{ status.primary }}
-                                        </span>
-                                        <span
-                                            v-if="status.secondary"
-                                            class="block text-xs text-muted-foreground max-sm:text-sm"
-                                        >
-                                            {{ status.secondary }}
-                                        </span>
-                                    </span>
-                                </li>
-                            </TooltipTrigger>
-                            <TooltipContent v-if="status.expected.length">
-                                <p v-for="date in status.expected" :key="date">
-                                    {{ date }}
-                                </p>
-                            </TooltipContent>
-                        </Tooltip>
-                    </TooltipProvider>
+                                    {{ status.primary }}
+                                </span>
+                                <span
+                                    v-if="status.secondary"
+                                    class="block text-xs text-muted-foreground max-sm:text-sm"
+                                >
+                                    {{ status.secondary }}
+                                </span>
+                            </span>
+                        </li>
+                    </TapTooltip>
                 </ul>
             </Deferred>
         </section>

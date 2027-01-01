@@ -24,4 +24,12 @@ return [
 
     // Percentages within which a figure counts as "as usual".
     'as_usual_within' => 10,
+
+    // What a type of running costs (fuel, parking, toll, ferries) is at least
+    // above its average month to be shown with the costs: a percentage, and euros.
+    'notable_percent' => 25,
+    'notable_euros' => 5,
+
+    // Euros a fixed cost (insurance, road tax) changed at least since the month before to be shown.
+    'notable_fixed_euros' => 1,
 ];

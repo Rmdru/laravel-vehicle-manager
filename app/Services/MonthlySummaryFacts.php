@@ -146,11 +146,60 @@ class MonthlySummaryFacts
             'running_eur' => $sum($byType, self::RUNNING),
             'fixed_eur' => $sum($byType, self::FIXED),
             'incidental_eur' => $incidental->sortDesc()->all(),
+            'notable_eur' => $average === null ? [] : $this->notable($vehicle, $start, $end, $byType, $average),
             'average_month_total_eur' => $average === null ? null : round(array_sum($average), 2),
             'average_to_date_total_eur' => $soFar ? $this->averageCostsToDay($vehicle, $start, $end->day) : null,
             'fuel_per_km_eur' => $this->average($vehicle, 'costs_per_kilometer', $start, $end, 3),
             'average_fuel_per_km_eur' => $this->average($vehicle, 'costs_per_kilometer', $start->subYear(), $start->subDay(), 3),
         ], fn ($value) => $value !== null && $value !== []);
+    }
+
+    /**
+     * The running and fixed costs that stand out by themselves, by type. The
+     * running ones when they are clearly above an average full month, also in
+     * the month so far: what is above it already is not a matter of when in
+     * the month it was paid. The fixed ones when they changed since the month
+     * before.
+     *
+     * @param  array<string, float|int>  $byType
+     * @param  array<string, float>  $average
+     * @return array<string, array{eur: float, usual_eur?: float, previous_month_eur?: float}>
+     */
+    private function notable(Vehicle $vehicle, CarbonImmutable $start, CarbonImmutable $end, array $byType, array $average): array
+    {
+        $notable = [];
+
+        foreach (self::RUNNING as $type) {
+            $amount = (float) ($byType[$type] ?? 0);
+            $usual = (float) ($average[$type] ?? 0);
+            $more = max(config('monthly_summary.notable_euros'), $usual * config('monthly_summary.notable_percent') / 100);
+
+            // One refueling more or less is when they happen to fall, not more fuel.
+            if ($type === 'Fuel') {
+                $more = max($more, (float) $vehicle->refuelings
+                    ->filter(fn (Refueling $refueling) => $refueling->date->between($start, $end))
+                    ->avg('total_price'));
+            }
+
+            if ($amount > 0 && $amount - $usual >= $more) {
+                $notable[$type] = ['eur' => round($amount, 2), 'usual_eur' => round($usual, 2)];
+            }
+        }
+
+        $before = $start->subMonthNoOverflow();
+        $previous = $vehicle->calculateMonthlyCosts($before->toDateString(), $before->endOfMonth()->toDateTimeString())['monthlyCosts'][$before->format('Y-m')] ?? [];
+
+        foreach (self::FIXED as $type) {
+            $amount = (float) ($byType[$type] ?? 0);
+            $was = (float) ($previous[$type] ?? 0);
+
+            // Nothing in the month so far: it is still to be paid.
+            if ($amount > 0 && round(abs($amount - $was), 2) >= config('monthly_summary.notable_fixed_euros')) {
+                $notable[$type] = ['eur' => round($amount, 2), 'previous_month_eur' => round($was, 2)];
+            }
+        }
+
+        return $notable;
     }
 
     /**

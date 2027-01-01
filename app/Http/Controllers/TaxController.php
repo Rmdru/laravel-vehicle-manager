@@ -20,7 +20,7 @@ class TaxController extends VehicleRecordController
 
     protected string $dateAttribute = 'start_date';
 
-    protected array $duplicateFields = ['start_date', 'end_date'];
+    protected array $duplicateFields = ['start_date', 'end_date', 'price'];
 
     protected function title(): string
     {

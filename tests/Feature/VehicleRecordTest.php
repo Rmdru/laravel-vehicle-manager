@@ -161,7 +161,8 @@ class VehicleRecordTest extends TestCase
 
         $this->getJson(route('parking.duplicate-details', $parking->id))
             ->assertJsonPath('defaults.start_time', '2026-10-25 14:30')
-            ->assertJsonPath('defaults.end_time', '2026-10-25 16:45');
+            ->assertJsonPath('defaults.end_time', '2026-10-25 16:45')
+            ->assertJsonPath('defaults.price', $parking->price);
 
         $this->post(route('insurances.duplicate', $insurance->id), [
             'price' => '45',

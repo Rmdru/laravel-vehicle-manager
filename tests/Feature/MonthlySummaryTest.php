@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Ai\Agents\MonthlySummarizer;
 use App\Models\Insurance;
 use App\Models\Maintenance;
+use App\Models\Parking;
 use App\Models\Refueling;
+use App\Models\Toll;
 use App\Models\Vehicle;
 use App\Models\VehicleSummary;
 use App\Services\MonthlySummaryFacts;
@@ -101,10 +103,52 @@ class MonthlySummaryTest extends TestCase
         $this->assertEquals(60, $facts['costs']['running_eur']);
         $this->assertEquals(50, $facts['costs']['fixed_eur']);
         $this->assertEquals(['Maintenance' => 250], $facts['costs']['incidental_eur']);
+        // The same premium, and a single refueling more: that is when it happens to fall.
+        $this->assertArrayNotHasKey('notable_eur', $facts['costs']);
 
         $this->assertEquals(6.5, $facts['consumption']['value']);
         $this->assertSame(1, $facts['refuelings']);
         $this->assertSame([['kind' => 'mot', 'date' => '2026-11-20'], ['kind' => 'insurance', 'date' => '2026-12-01']], $facts['upcoming']);
+    }
+
+    public function test_running_and_fixed_costs_are_shown_when_they_stand_out()
+    {
+        $vehicle = $this->vehicle();
+        $toll = fn (string $date, float $price) => Toll::factory()->for($vehicle)->create(['start_date' => $date, 'end_date' => null, 'price' => $price]);
+        $park = fn (string $date, float $price) => Parking::factory()->for($vehicle)->create(['start_time' => "{$date} 10:00", 'end_time' => "{$date} 11:00", 'price' => $price]);
+
+        // The averages are of the 12 months before: € 10 of toll and of parking a month.
+        for ($month = 1; $month <= 12; $month++) {
+            $date = today()->startOfMonth()->subMonths($month)->addDays(9)->toDateString();
+            $toll($date, 10);
+            $park($date, 10);
+        }
+
+        // Toll clearly more, parking only a little.
+        $toll('2026-10-10', 30);
+        $park('2026-10-10', 12);
+        // Another premium from this month on.
+        Insurance::query()->update(['end_date' => '2026-09-30']);
+        Insurance::factory()->for($vehicle)->create(['start_date' => '2026-10-01', 'end_date' => '2027-09-30', 'price' => 56, 'invoice_day' => 5]);
+
+        $facts = app(MonthlySummaryFacts::class)->for($vehicle->fresh());
+
+        $this->assertEquals([
+            'Toll' => ['eur' => 30, 'usual_eur' => 10],
+            'Insurance' => ['eur' => 56, 'previous_month_eur' => 50],
+        ], $facts['costs']['notable_eur']);
+
+        MonthlySummarizer::fake([$this->answer()]);
+        $costs = collect(app(MonthlySummaryService::class)->forDashboard($vehicle->fresh())['figures'])->firstWhere('key', 'costs');
+        $this->assertSame(['Maintenance € 250', 'Insurance € 56 (was € 50)', 'Toll € 30 (usually € 10)'], $costs['details']);
+    }
+
+    public function test_fuel_is_shown_when_it_is_more_than_a_refueling_above_the_average()
+    {
+        $vehicle = $this->vehicle();
+        Refueling::factory()->for($vehicle)->create(['date' => '2026-10-20', 'mileage_begin' => 22600, 'mileage_end' => 23200, 'total_price' => 60, 'charge_time' => null]);
+
+        $this->assertEquals(120, app(MonthlySummaryFacts::class)->for($vehicle->fresh())['costs']['notable_eur']['Fuel']['eur']);
     }
 
     public function test_early_in_a_month_the_facts_are_of_the_previous_month()

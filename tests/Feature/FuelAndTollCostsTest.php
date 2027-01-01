@@ -12,6 +12,7 @@ use App\Services\TollSections;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class FuelAndTollCostsTest extends TestCase
@@ -204,8 +205,12 @@ class FuelAndTollCostsTest extends TestCase
         $this->assertSame('8,8', $overview[0]['perMonth']);
         // 26 passages in 90 days: 8,8 a month.
         $this->assertSame('€ 165,67', $overview[0]['perYear']);
+        $this->assertSame('€ 13,81', $overview[0]['amountPerMonth']);
+        // A single passage at another price before is no change.
+        $this->assertNull($overview[0]['change']);
         $this->assertSame('Paris', $overview[1]['label']);
         $this->assertNull($overview[1]['perYear']);
+        $this->assertNull($overview[1]['amountPerMonth']);
 
         // In a period, only the passages of the period count.
         $this->assertSame(1, app(TollSections::class)->overview($vehicle, '2026-01-01', '2026-01-31')[0]['passages']);
@@ -242,6 +247,101 @@ class FuelAndTollCostsTest extends TestCase
 
         $this->assertCount(1, $notifications);
         $this->assertStringContainsString('Tunnel on Sep 15, 2026 cost € 10,57, € 9,00 more than usual', $notifications->first()['text']);
+    }
+
+    /**
+     * Passages of one section, a week apart and the last one today.
+     *
+     * @param  list<float>  $prices
+     */
+    private function passages(Vehicle $vehicle, array $prices): void
+    {
+        foreach ($prices as $index => $price) {
+            Toll::factory()->for($vehicle)->create([
+                'country' => 'france', 'road_type' => 'highway', 'road' => ['A1'], 'type' => 'location', 'start_location' => 'Bridge', 'end_location' => null,
+                'payment_circumstances' => 'toll_gate', 'payment_method' => 'bank_card', 'price' => $price,
+                'start_date' => today()->subWeeks(count($prices) - 1 - $index)->toDateString(),
+            ]);
+        }
+    }
+
+    public function test_a_new_price_of_a_section_counts_from_its_second_passage()
+    {
+        $vehicle = $this->signInWithVehicle();
+        $this->passages($vehicle, [1.57, 1.57, 1.57, 1.57, 1.63, 1.63]);
+
+        $section = app(TollSections::class)->overview($vehicle)[0];
+
+        $this->assertSame('€ 1,63', $section['usual']);
+        $this->assertSame('€ 1,57', $section['change']['from']);
+        $this->assertSame('€ 1,63', $section['change']['to']);
+        $this->assertSame('+3,8%', $section['change']['percent']);
+        $this->assertTrue($section['change']['more']);
+        $this->assertSame(today()->subWeek()->isoFormat('ll'), $section['change']['since']);
+        // 6 passages in 90 days, 6 cents more each.
+        $this->assertSame('€ 1,46', $section['change']['perYear']);
+        // The trip planner counts with it as well.
+        $this->assertSame(1.63, app(TollSections::class)->priceOn($vehicle, 'FR', ['A1'])['price']);
+
+        // The copy of an old passage costs what it does now, and the price is asked.
+        $old = Toll::query()->orderBy('start_date')->first();
+        $this->getJson(route('toll.duplicate-details', $old->id))->assertJsonPath('defaults.price', 1.63);
+        $this->post(route('toll.duplicate', $old->id), ['start_date' => today()->toDateString(), 'price' => '1.70'])->assertSessionHasNoErrors();
+        $this->assertEquals(1.70, Toll::query()->whereNotIn('price', [1.57, 1.63])->sole()->price);
+    }
+
+    /**
+     * @param  list<float>  $prices
+     */
+    #[DataProvider('pricesWithoutAChange')]
+    public function test_prices_that_vary_are_no_change_of_the_price(array $prices)
+    {
+        $vehicle = $this->signInWithVehicle();
+        $this->passages($vehicle, $prices);
+
+        $this->assertNull(app(TollSections::class)->overview($vehicle)[0]['change']);
+    }
+
+    /**
+     * @return array<string, array{list<float>}>
+     */
+    public static function pricesWithoutAChange(): array
+    {
+        return [
+            'a single passage' => [[5, 5, 5, 5, 6]],
+            'by the time of the day' => [[5, 6, 5, 6, 5, 6, 6]],
+            'a price it had before' => [[6, 5, 5, 5, 6, 6]],
+            'two fees in a row' => [[1.57, 1.57, 1.57, 10.57, 10.57]],
+            'too few passages before' => [[5, 5, 6, 6]],
+            'free before' => [[0, 0, 0, 5, 5, 5]],
+        ];
+    }
+
+    public function test_a_large_rise_of_the_price_is_not_taken_for_a_fee()
+    {
+        $vehicle = $this->signInWithVehicle();
+        $this->passages($vehicle, [5, 5, 5, 5, 9, 9, 9]);
+
+        $this->assertSame('€ 9,00', app(TollSections::class)->overview($vehicle)[0]['usual']);
+        $this->assertSame([], app(TollSections::class)->notifications($vehicle));
+
+        // A fee on top of the new price still is one.
+        $this->passages($vehicle, [18]);
+        $notifications = app(TollSections::class)->notifications($vehicle);
+        $this->assertCount(1, $notifications);
+        $this->assertStringContainsString('€ 9,00 more than usual', $notifications[0]['text']);
+    }
+
+    public function test_a_lower_price_does_not_make_the_passages_before_a_fee()
+    {
+        $vehicle = $this->signInWithVehicle();
+        $this->passages($vehicle, [9, 9, 9, 9, 5, 5]);
+
+        $section = app(TollSections::class)->overview($vehicle)[0];
+        $this->assertSame('€ 5,00', $section['usual']);
+        $this->assertFalse($section['change']['more']);
+        $this->assertSame('−44%', $section['change']['percent']);
+        $this->assertSame([], app(TollSections::class)->notifications($vehicle));
     }
 
     public function test_a_camera_toll_paid_online_again_and_again_makes_a_notification()

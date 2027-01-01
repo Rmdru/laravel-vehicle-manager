@@ -26,6 +26,7 @@ class VehicleNewsReader implements Agent, HasStructuredOutput, HasTools
     /**
      * @param  list<string>  $pages  The pages to read.
      * @param  list<string>  $vehicles  The vehicles that matter, as make, model, engine, powertrain and year.
+     * @param  list<string>  $tollRoads  The toll roads they take often, as country and road number.
      * @param  string|null  $key  The API key to use, one of those configured; null for the configured one.
      * @param  string|null  $model  The model to ask; null for the configured one.
      */
@@ -33,6 +34,7 @@ class VehicleNewsReader implements Agent, HasStructuredOutput, HasTools
         private readonly string $country,
         private readonly array $pages,
         private readonly array $vehicles,
+        private readonly array $tollRoads = [],
         private readonly ?string $key = null,
         private readonly ?string $model = null,
     ) {
@@ -87,8 +89,25 @@ class VehicleNewsReader implements Agent, HasStructuredOutput, HasTools
             built_until are the years of construction it applies to, 0 when it does not say.
             The vehicles of the owners, so that you know what is worth picking about a make or model:
             {$this->vehicleList()}
+            {$this->tollRoadList()}
             Give no articles at all when nothing on the pages is worth it.
             TEXT;
+    }
+
+    /**
+     * What to look for about the toll roads: nothing when no one takes one often.
+     */
+    private function tollRoadList(): string
+    {
+        if ($this->tollRoads === []) {
+            return 'toll_roads is always empty.';
+        }
+
+        return "The owners often pay toll on these roads:\n- ".implode("\n- ", $this->tollRoads)."\n"
+            .'Do pick an article about a change of the toll on one of them, in whatever country, as kind rules: give in the '
+            .'summary the old and the new price for a passenger car and the day it changes, only as the article gives them. '
+            .'Set toll_roads to the roads of this list it is about, written exactly as in the list; empty for any other '
+            .'article, and for one that only mentions the road.';
     }
 
     private function vehicleList(): string
@@ -111,6 +130,7 @@ class VehicleNewsReader implements Agent, HasStructuredOutput, HasTools
                 'powertrains' => $schema->array()->items($schema->string())->required(),
                 'built_from' => $schema->integer()->required(),
                 'built_until' => $schema->integer()->required(),
+                'toll_roads' => $schema->array()->items($schema->string())->required(),
             ]))->required(),
         ];
     }

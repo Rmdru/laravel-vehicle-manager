@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Forms\TollForm;
 use App\Models\Toll;
+use App\Services\TollSections;
 use App\Tables\TollTable;
 use Illuminate\Database\Eloquent\Model;
 
@@ -21,7 +22,7 @@ class TollController extends VehicleRecordController
 
     protected string $dateAttribute = 'start_date';
 
-    protected array $duplicateFields = ['start_date', 'end_date'];
+    protected array $duplicateFields = ['start_date', 'end_date', 'price'];
 
     protected function prepare(array $data, ?Model $record): array
     {
@@ -48,6 +49,11 @@ class TollController extends VehicleRecordController
         // The form allows no end in the future: a toll session is over.
         if ($data['end_date']) {
             $data['end_date'] = min($data['end_date'], today()->format('Y-m-d'));
+        }
+
+        // A copy of a passage from before a change of the price costs what it does now.
+        if ($record instanceof Toll) {
+            $data['price'] = app(TollSections::class)->priceNow($record);
         }
 
         return $data;

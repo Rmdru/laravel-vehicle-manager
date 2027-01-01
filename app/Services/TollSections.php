@@ -18,7 +18,7 @@ use Illuminate\Support\Collection;
  * The toll of a vehicle by section: the passages of the same location or
  * section of road, as they were recorded. What a section usually costs comes
  * from the passages themselves, so it holds for any toll road, and changes
- * when its price does.
+ * when its price does (see change()).
  */
 class TollSections
 {
@@ -27,6 +27,21 @@ class TollSections
 
     /** Days the pace of the passages is told by. */
     private const PACE_DAYS = 90;
+
+    /** Passages in a row at the same new price that make it the price of the section now. */
+    private const CHANGE_AT_LEAST = 2;
+
+    /** The same, when it is so much more that it may as well be a fee that was paid on top. */
+    private const LARGE_CHANGE_AT_LEAST = 3;
+
+    /** Of the passages before, those at the same price that tell the section had one price rather than several. */
+    private const STABLE_AT_LEAST = 3;
+
+    /** Days a change of the price is shown. */
+    private const CHANGE_DAYS = 365;
+
+    /** Days with a passage in the past year from which a toll road is one the vehicle takes often. */
+    private const OFTEN_AT_LEAST = 3;
 
     /** Days a passage that cost more than usual makes a notification. */
     private const SURCHARGE_DAYS = 60;
@@ -69,6 +84,7 @@ class TollSections
                 $recent = $passages->filter(fn (Toll $toll) => $toll->start_date->gte($since));
                 $regular = $recent->unique(fn (Toll $toll) => $toll->start_date->toDateString())->count() >= self::PACE_AT_LEAST;
                 $perMonth = $regular ? $recent->count() / (self::PACE_DAYS / 30.44) : 0;
+                $change = $this->change($passages);
 
                 return [
                     'key' => $this->key($latest),
@@ -83,7 +99,17 @@ class TollSections
                     'last' => $latest->start_date->isoFormat('ll'),
                     // At the pace of the last months: what it comes to when it goes on like this.
                     'perMonth' => number_format($perMonth, 1, ',', '.'),
+                    'amountPerMonth' => $perMonth > 0 ? $this->money($perMonth * $usual) : null,
                     'perYear' => $perMonth > 0 ? $this->money($perMonth * 12 * $usual) : null,
+                    'change' => $change === null || $change['passages']->first()->start_date->lt(today()->subDays(self::CHANGE_DAYS)) ? null : [
+                        'from' => $this->money($change['from']),
+                        'to' => $this->money($change['to']),
+                        'percent' => $this->percent($change['from'], $change['to']),
+                        'more' => $change['to'] > $change['from'],
+                        // The first passage at the new price: it can have changed before.
+                        'since' => $change['passages']->first()->start_date->isoFormat('ll'),
+                        'perYear' => $perMonth > 0 ? $this->money(abs($change['to'] - $change['from']) * $perMonth * 12) : null,
+                    ],
                 ];
             })
             ->filter()
@@ -125,6 +151,39 @@ class TollSections
     }
 
     /**
+     * What a new passage like this one costs: the price it had, or the new
+     * one when the price of the section changed since.
+     */
+    public function priceNow(Toll $toll): float
+    {
+        $price = (float) $toll->price;
+        $passages = $this->sections(Toll::query()->where('vehicle_id', $toll->vehicle_id)->get())->get($this->key($toll));
+        $change = $passages === null ? null : $this->change($passages);
+
+        return $change !== null && $this->cents($price) === $this->cents($change['from']) && ! $change['passages']->contains(fn (Toll $passage) => $passage->is($toll))
+            ? $change['to']
+            : $price;
+    }
+
+    /**
+     * The toll roads the vehicle takes often, by country and road number
+     * (such as "netherlands A24"): those a change of the toll matters for.
+     *
+     * @return list<string>
+     */
+    public function frequentRoads(Vehicle $vehicle): array
+    {
+        return array_values($vehicle->tolls
+            ->filter(fn (Toll $toll) => filled($toll->country) && $toll->start_date->gte(today()->subYear()))
+            ->flatMap(fn (Toll $toll) => array_map(fn (string $road) => ['road' => $toll->country.' '.$road, 'day' => $toll->start_date->toDateString()], $this->roads($toll)))
+            ->groupBy('road')
+            ->filter(fn (Collection $passages) => $passages->unique('day')->count() >= self::OFTEN_AT_LEAST)
+            ->keys()
+            ->map(fn ($road) => (string) $road)
+            ->all());
+    }
+
+    /**
      * Notifications on what the toll costs more than it needs to: a passage
      * that cost clearly more than the section usually does (often a fee for
      * a reminder), and a camera toll paid by hand again and again.
@@ -153,8 +212,11 @@ class TollSections
         $notifications = [];
 
         foreach ($this->sections($vehicle->tolls()->get()) as $passages) {
+            $current = $this->change($passages)['passages'] ?? $passages;
+
             foreach ($passages->filter(fn (Toll $toll) => $toll->start_date->gte(today()->subDays(self::SURCHARGE_DAYS))) as $toll) {
-                $others = $passages->reject(fn (Toll $other) => $other->is($toll));
+                // Against the passages at the price of then: a change of the price is no fee.
+                $others = ($current->contains(fn (Toll $other) => $other->is($toll)) ? $current : $passages->diff($current))->reject(fn (Toll $other) => $other->is($toll));
                 $usual = $others->count() >= 2 ? $this->usual($others) : null;
                 $extra = $usual === null ? 0 : (float) $toll->price - $usual;
 
@@ -243,14 +305,68 @@ class TollSections
     }
 
     /**
+     * The latest change of the price of a section, told by its passages: it
+     * had one price, and since then another. Null for a section without one,
+     * and for one that has several prices, such as by the time of the day.
+     *
+     * @param  Collection<int, Toll>  $passages  The oldest first.
+     * @return array{from: float, to: float, passages: Collection<int, Toll>}|null With the passages since the change.
+     */
+    private function change(Collection $passages): ?array
+    {
+        $prices = $passages->map(fn (Toll $toll) => $this->cents((float) $toll->price))->values()->all();
+
+        for ($index = count($prices) - self::CHANGE_AT_LEAST; $index >= self::STABLE_AT_LEAST; $index--) {
+            $to = $prices[$index];
+            $before = array_slice($prices, 0, $index);
+            $since = array_slice($prices, $index);
+
+            // A price it had before is one of several, not a new one.
+            if ($to <= 0 || in_array($to, $before, true)) {
+                continue;
+            }
+
+            $counts = array_count_values(array_slice($before, -self::USUAL_OF));
+            arsort($counts);
+            $from = (int) array_key_first($counts);
+            $extra = $to - $from;
+            $atLeast = $extra >= max(self::SURCHARGE_EUROS * 100, $from * self::SURCHARGE_SHARE) ? self::LARGE_CHANGE_AT_LEAST : self::CHANGE_AT_LEAST;
+            $same = count(array_keys($since, $to, true));
+
+            if ($from > 0
+                && $counts[$from] >= self::STABLE_AT_LEAST
+                && array_slice($since, 0, $atLeast) === array_fill(0, $atLeast, $to)
+                // A passage with a fee, or one recorded at the old price, does not undo it.
+                && $same * 2 > count($since)) {
+                return ['from' => $from / 100, 'to' => $to / 100, 'passages' => $passages->slice($index)->values()];
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * What a section usually costs: the median of the recent passages, so
-     * that a fee once paid on top does not count.
+     * that a fee once paid on top does not count; after a change of the price
+     * only of those since.
      *
      * @param  Collection<int, Toll>  $passages  The oldest first.
      */
     private function usual(Collection $passages): float
     {
-        return (float) $passages->take(-self::USUAL_OF)->median('price');
+        return (float) ($this->change($passages)['passages'] ?? $passages)->take(-self::USUAL_OF)->median('price');
+    }
+
+    private function cents(float $amount): int
+    {
+        return (int) round($amount * 100);
+    }
+
+    private function percent(float $from, float $to): string
+    {
+        $percent = ($to / $from - 1) * 100;
+
+        return ($percent > 0 ? '+' : '−').number_format(abs($percent), abs($percent) < 10 ? 1 : 0, ',', '.').'%';
     }
 
     private function money(float $amount): string

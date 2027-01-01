@@ -154,7 +154,8 @@ class Navigation
             // The washing costs.
             'Washing costs', 'per wash', 'Combined',
             'Washing yourself costs the detailing products bought in the period, divided over the times you washed the outside yourself.',
-            'At the pace of the last 3 months: :count× a month, about :amount a year.',
+            'At the pace of the last 3 months: :count× a month, about :month a month and :amount a year.',
+            'Price :from → :to (:percent), first paid on :date.', 'About :amount a year more.', 'About :amount a year less.',
             ':distance of toll road · as you usually paid there',
             // The summary of the month.
             'The summary is being written…', 'Nothing has been recorded this month yet.', 'Coming up',

@@ -208,7 +208,7 @@ class MonthlySummaryService
                 ...($facts['period']['kind'] === VehicleSummary::PREVIOUS_MONTH
                     ? $this->compare($costs['total_eur'], $costs['average_month_total_eur'] ?? null, [__('Total :percent above average'), __('Total :percent below average'), __('Total as usual')], true)
                     : $this->compare($costs['total_eur'], $costs['average_to_date_total_eur'] ?? null, [__('So far :percent above average'), __('So far :percent below average'), __('So far as usual')], true)),
-                'details' => collect($costs['incidental_eur'] ?? [])->map(fn (float $amount, string $type) => __($type).' '.$euros($amount))->values()->all(),
+                'details' => $this->costDetails($costs, $euros),
             ],
             $consumption === null ? null : [
                 'key' => 'consumption',
@@ -219,6 +219,29 @@ class MonthlySummaryService
                 'details' => array_filter([$perKm]),
             ],
         ]));
+    }
+
+    /**
+     * The types of costs worth showing, the highest first: every incidental
+     * one, and the running and fixed ones that stand out, with against what.
+     *
+     * @param  array<string, mixed>  $costs
+     * @param  callable(float): string  $euros
+     * @return list<string>
+     */
+    private function costDetails(array $costs, callable $euros): array
+    {
+        return collect($costs['incidental_eur'] ?? [])
+            ->map(fn (float $amount) => ['eur' => $amount])
+            ->merge($costs['notable_eur'] ?? [])
+            ->sortByDesc('eur')
+            ->map(fn (array $cost, string $type) => match (true) {
+                ($cost['usual_eur'] ?? 0) > 0 => __(':type :amount (usually :usual)', ['type' => __($type), 'amount' => $euros($cost['eur']), 'usual' => $euros($cost['usual_eur'])]),
+                ($cost['previous_month_eur'] ?? 0) > 0 => __(':type :amount (was :previous)', ['type' => __($type), 'amount' => $euros($cost['eur']), 'previous' => $euros($cost['previous_month_eur'])]),
+                default => __($type).' '.$euros($cost['eur']),
+            })
+            ->values()
+            ->all();
     }
 
     /**

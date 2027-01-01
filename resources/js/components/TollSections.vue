@@ -19,7 +19,18 @@ export type TollSectionsData = {
     last: string;
     // At the pace of the last months.
     perMonth: string;
+    amountPerMonth: string | null;
     perYear: string | null;
+    // The latest change of the price, in the past year.
+    change: {
+        from: string;
+        to: string;
+        percent: string;
+        more: boolean;
+        since: string;
+        // What it makes a difference of at the pace of the last months.
+        perYear: string | null;
+    } | null;
 }[];
 
 defineProps<{ sections: TollSectionsData; badge?: string }>();
@@ -83,13 +94,45 @@ const { t } = useT();
                     >
                         {{
                             t(
-                                'At the pace of the last 3 months: :count× a month, about :amount a year.',
+                                'At the pace of the last 3 months: :count× a month, about :month a month and :amount a year.',
                                 {
                                     count: section.perMonth,
+                                    month: section.amountPerMonth ?? '',
                                     amount: section.perYear,
                                 },
                             )
                         }}
+                    </span>
+                    <span
+                        v-if="section.change"
+                        :class="[
+                            'text-sm tabular-nums',
+                            section.change.more
+                                ? 'text-warning'
+                                : 'text-success',
+                        ]"
+                    >
+                        {{
+                            t(
+                                'Price :from → :to (:percent), first paid on :date.',
+                                {
+                                    from: section.change.from,
+                                    to: section.change.to,
+                                    percent: section.change.percent,
+                                    date: section.change.since,
+                                },
+                            )
+                        }}
+                        <template v-if="section.change.perYear">
+                            {{
+                                t(
+                                    section.change.more
+                                        ? 'About :amount a year more.'
+                                        : 'About :amount a year less.',
+                                    { amount: section.change.perYear },
+                                )
+                            }}
+                        </template>
                     </span>
                 </div>
                 <span class="font-semibold whitespace-nowrap tabular-nums">

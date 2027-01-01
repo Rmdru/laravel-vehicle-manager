@@ -180,7 +180,7 @@ class FindingTest extends TestCase
     public function test_the_list_for_the_garage_shows_what_is_on_it_and_what_is_due()
     {
         $vehicle = $this->signInWithVehicle(['construction_date' => '2015-01-01', 'mileage_latest' => 150000]);
-        $listed = Finding::factory()->for($vehicle)->create(['for_garage' => true, 'title' => 'Squeaking belt']);
+        $listed = Finding::factory()->for($vehicle)->create(['for_garage' => true, 'title' => 'Squeaking belt', 'date' => today()->subWeek()]);
         Finding::factory()->for($vehicle)->create(['title' => 'Paint chip']);
         // Brake fluid every 2 years, last done 3 years ago: overdue.
         Maintenance::factory()->for($vehicle)->create(['date' => '2023-10-01', 'mileage' => 120000, 'tasks' => [['task' => 'Brake fluid', 'price' => 80, 'components' => ['brake_fluid']]]]);

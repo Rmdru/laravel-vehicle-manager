@@ -20,7 +20,7 @@ class ParkingController extends VehicleRecordController
 
     protected string $dateAttribute = 'start_time';
 
-    protected array $duplicateFields = ['start_time', 'end_time'];
+    protected array $duplicateFields = ['start_time', 'end_time', 'price'];
 
     protected function title(): string
     {

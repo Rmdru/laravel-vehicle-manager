@@ -124,6 +124,8 @@ class DashboardTest extends TestCase
 
     public function test_the_dashboard_widgets_are_loaded_as_deferred_props()
     {
+        // Not on the first of a month: SQLite compares the dates as text, which leaves that day out.
+        $this->travelTo(now()->startOfMonth()->addDays(14));
         $vehicle = $this->signInWithVehicle();
 
         Refueling::factory()->for($vehicle)->count(3)->create([
@@ -199,6 +201,8 @@ class DashboardTest extends TestCase
 
     public function test_the_costs_chart_has_a_series_for_every_cost_type_with_costs()
     {
+        // Not on the first of a month: SQLite compares the dates as text, which leaves that day out.
+        $this->travelTo(now()->startOfMonth()->addDays(14));
         $vehicle = $this->signInWithVehicle();
 
         $vehicle->products()->create(['name' => 'Oil', 'price' => 20, 'date' => now()->toDateString()]);

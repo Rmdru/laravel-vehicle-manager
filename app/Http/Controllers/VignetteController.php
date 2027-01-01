@@ -20,7 +20,7 @@ class VignetteController extends VehicleRecordController
 
     protected string $dateAttribute = 'start_date';
 
-    protected array $duplicateFields = ['start_date', 'end_date'];
+    protected array $duplicateFields = ['price', 'start_date', 'end_date'];
 
     protected function title(): string
     {

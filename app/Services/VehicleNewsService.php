@@ -36,10 +36,15 @@ class VehicleNewsService
 
     private bool $asked = false;
 
+    public function __construct(private readonly TollSections $tollSections)
+    {
+        //
+    }
+
     /**
      * The news of the vehicle, for its facts: the most recent first.
      *
-     * @return list<array{id: string, date: string, source: string, kind: string, title: string, summary: string}>
+     * @return list<array{id: string, date: string, source: string, kind: string, title: string, summary: string, toll_roads?: list<string>}>
      */
     public function facts(Vehicle $vehicle): array
     {
@@ -48,15 +53,18 @@ class VehicleNewsService
             ->latest()
             ->get()
             ->filter(fn (VehicleNews $news) => $news->appliesTo($vehicle))
+            // What is about a road the vehicle takes often is never crowded out.
+            ->sortByDesc(fn (VehicleNews $news) => ! empty($news->applies_to['toll_roads']))
             ->take(config('vehicle_news.per_vehicle'))
-            ->map(fn (VehicleNews $news) => [
+            ->map(fn (VehicleNews $news) => array_filter([
                 'id' => 'news:'.$news->id,
                 'date' => ($news->published_on ?? $news->created_at)->toDateString(),
                 'source' => $news->source,
                 'kind' => $news->kind,
                 'title' => $news->title,
                 'summary' => $news->summary,
-            ])
+                'toll_roads' => $news->applies_to['toll_roads'] ?? null,
+            ]))
             ->values()
             ->all();
     }
@@ -70,6 +78,7 @@ class VehicleNewsService
         $vehicles = Vehicle::query()
             ->where('status', VehicleStatus::Drivable->value)
             ->whereHas('user', fn ($query) => $query->recentlyLoggedIn())
+            ->with('tolls')
             ->get();
 
         $stored = $this->recalls($vehicles);
@@ -139,9 +148,15 @@ class VehicleNewsService
             ->unique()
             ->values()
             ->all();
+        $tollRoads = $vehicles
+            ->flatMap(fn (Vehicle $vehicle) => $this->tollSections->frequentRoads($vehicle))
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
 
         try {
-            $response = $this->ask(Str::headline($country), $pages, $descriptions);
+            $response = $this->ask(Str::headline($country), $pages, $descriptions, $tollRoads);
         } catch (Throwable $exception) {
             Log::warning('The vehicle news could not be read', ['country' => $country, 'message' => $exception->getMessage()]);
 
@@ -152,7 +167,7 @@ class VehicleNewsService
         $stored = 0;
 
         foreach ((array) ($response['articles'] ?? []) as $article) {
-            if (is_array($article) && $this->store($country, $article, $hosts)) {
+            if (is_array($article) && $this->store($country, $article, $hosts, $tollRoads)) {
                 $stored++;
             }
         }
@@ -163,10 +178,11 @@ class VehicleNewsService
     /**
      * @param  list<string>  $pages
      * @param  list<string>  $vehicles
+     * @param  list<string>  $tollRoads
      *
      * @throws Throwable The last failure, when no key gave an answer.
      */
-    private function ask(string $country, array $pages, array $vehicles): StructuredAgentResponse
+    private function ask(string $country, array $pages, array $vehicles, array $tollRoads): StructuredAgentResponse
     {
         $failure = new RuntimeException('No API key for the vehicle news.');
         $models = array_values(array_unique(array_filter([config('vehicle_news.model'), config('vehicle_news.fallback_model')])));
@@ -179,7 +195,7 @@ class VehicleNewsService
                 }
 
                 $this->asked = true;
-                $reader = new VehicleNewsReader($country, $pages, $vehicles, $key, $model);
+                $reader = new VehicleNewsReader($country, $pages, $vehicles, $tollRoads, $key, $model);
 
                 try {
                     $response = $reader->prompt($reader->question());
@@ -210,8 +226,9 @@ class VehicleNewsService
      *
      * @param  array<string, mixed>  $article
      * @param  list<string>  $hosts
+     * @param  list<string>  $tollRoads  The toll roads that were asked about.
      */
-    private function store(string $country, array $article, array $hosts): bool
+    private function store(string $country, array $article, array $hosts, array $tollRoads): bool
     {
         $url = trim((string) ($article['url'] ?? ''));
         $title = Str::limit(trim((string) ($article['title'] ?? '')), 250);
@@ -248,6 +265,7 @@ class VehicleNewsService
                 'powertrains' => array_values(array_intersect($list('powertrains'), $powertrains)),
                 'built_from' => (int) ($article['built_from'] ?? 0) ?: null,
                 'built_until' => (int) ($article['built_until'] ?? 0) ?: null,
+                'toll_roads' => array_values(array_intersect($tollRoads, $list('toll_roads'))),
             ]),
         ]);
 
