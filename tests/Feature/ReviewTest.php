@@ -486,12 +486,25 @@ class ReviewTest extends TestCase
         $this->assertCount(1, $lines());
     }
 
+    public function test_a_trip_added_afterwards_belongs_to_the_period_it_was_made_in()
+    {
+        $vehicle = $this->vehicle();
+        // Planned as if it left at the moment it was added.
+        $planned = [now()->toIso8601String(), now()->addHours(4)->toIso8601String()];
+        $this->trip($vehicle, ...$planned, attributes: ['time_at' => '2026-05-05 06:00:00']);
+        $lines = fn (ReviewPeriod $period) => app(ReviewTrips::class)->lines($vehicle->fresh(), $period);
+
+        $this->assertCount(1, $lines(new ReviewPeriod(2026)));
+        $this->assertCount(1, $lines(new ReviewPeriod(2026, 5)));
+        $this->assertSame([], $lines(new ReviewPeriod(2026, 6)));
+    }
+
     public function test_the_trips_are_only_shared_when_chosen()
     {
         $vehicle = $this->vehicle();
-        $this->get(route('review', [2026]))->assertInertia(fn (Assert $page) => $page->where('share.hasTrips', false)->etc());
+        $this->get(route('review', [2026]))->assertInertia(fn (Assert $page) => $page->where('share.hasTrips', false)->where('trips', null)->etc());
         $this->trip($vehicle);
-        $this->get(route('review', [2026]))->assertInertia(fn (Assert $page) => $page->where('share.hasTrips', true)->etc());
+        $this->get(route('review', [2026]))->assertInertia(fn (Assert $page) => $page->where('share.hasTrips', true)->has('trips.lines', 1)->has('trips.shields')->etc());
         $this->get(route('review.preview', [2026]))->assertInertia(fn (Assert $page) => $page->where('trips', null)->etc());
         $this->get(route('review.preview', [2026, 'trips' => 1]))->assertInertia(fn (Assert $page) => $page->has('trips.lines', 1)->etc());
 

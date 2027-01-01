@@ -66,6 +66,14 @@ class TripPlanner
         if (! is_array($routes)) {
             $routes = $this->routing->routes($waypoints, $trip->time_mode, $time, $alternatives);
 
+            // A trip of an earlier day can only be planned as if it leaves now: put back to when it was.
+            if ($trip->time_mode === 'departure' && $time->lt(CarbonImmutable::today($time->getTimezone()))) {
+                foreach ($routes as $route) {
+                    $route->departure = $time;
+                    $route->arrival = $time->addSeconds((int) round($route->driveSeconds));
+                }
+            }
+
             if ($routes) {
                 Cache::put($key, $routes, now()->addMinutes((int) config('trip_planner.tomtom.routes_cache_minutes')));
             }

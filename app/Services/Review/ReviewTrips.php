@@ -84,7 +84,7 @@ class ReviewTrips
             ->flatMap(fn (Collection $trips, int $route) => Trip::query()
                 ->whereKey($trips->modelKeys())
                 ->with('waypoints')
-                ->get(['id', "plan->routes[{$route}]->geometry as geometry", "plan->routes[{$route}]->departure_at as departure_at", "plan->routes[{$route}]->arrival_at as arrival_at"]))
+                ->get(['id', 'time_mode', 'time_at', "plan->routes[{$route}]->geometry as geometry", "plan->routes[{$route}]->departure_at as departure_at", "plan->routes[{$route}]->arrival_at as arrival_at"]))
             ->map(function (Trip $trip) use ($period) {
                 $value = fn (string $field) => $trip->getAttribute($field);
 
@@ -92,9 +92,13 @@ class ReviewTrips
                     return null;
                 }
 
-                $day = CarbonImmutable::parse($value('departure_at'))->toDateString();
+                // By the time of the trip itself: one added afterwards was planned as if it left at that moment.
+                $time = CarbonImmutable::parse($trip->time_at)->setTimezone(config('trip_planner.timezone'));
+                $seconds = (int) CarbonImmutable::parse($value('departure_at'))->diffInSeconds(CarbonImmutable::parse($value('arrival_at')), true);
+                [$departure, $arrival] = $trip->time_mode === 'arrival' ? [$time->subSeconds($seconds), $time] : [$time, $time->addSeconds($seconds)];
+                $day = $departure->toDateString();
 
-                return $day < $period->start->toDateString() || $day > $period->end->toDateString() || CarbonImmutable::parse($value('arrival_at'))->isFuture() ? null : [
+                return $day < $period->start->toDateString() || $day > $period->end->toDateString() || $arrival->isFuture() ? null : [
                     'geometry' => (string) $value('geometry'),
                     'places' => array_values($trip->waypoints->map(fn (TripWaypoint $waypoint) => [(float) $waypoint->latitude, (float) $waypoint->longitude])->all()),
                 ];

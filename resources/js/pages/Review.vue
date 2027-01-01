@@ -3,6 +3,8 @@ import { Head, Link } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight } from '@lucide/vue';
 import ReviewCards from '@/components/ReviewCards.vue';
 import type { ReviewData } from '@/components/ReviewCards.vue';
+import ReviewTrips from '@/components/ReviewTrips.vue';
+import type { ReviewTripsData } from '@/components/ReviewTrips.vue';
 import ShareReview from '@/components/ShareReview.vue';
 import type { ReviewShare } from '@/components/ShareReview.vue';
 import { Button } from '@/components/ui/button';
@@ -13,6 +15,8 @@ type PeriodLink = { label: string; url: string };
 defineProps<{
     review: ReviewData;
     photo: { url: string } | null;
+    // Null without any.
+    trips: ReviewTripsData | null;
     periods: {
         year: PeriodLink;
         month: PeriodLink;
@@ -118,5 +122,7 @@ const { t } = useT();
         </nav>
 
         <ReviewCards :review="review" :photo="photo" />
+        <!-- A map of its own for each period: it fits the lines once. -->
+        <ReviewTrips v-if="trips" :key="share.storeUrl" :trips="trips" />
     </div>
 </template>

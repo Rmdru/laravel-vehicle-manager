@@ -37,6 +37,7 @@ class ReviewController extends Controller
 
         abort_if($period->isFuture(), 404);
 
+        $lines = $this->trips->lines($vehicle, $period);
         $link = fn (ReviewPeriod $period) => ['label' => $period->label(), 'url' => route('review', $period->parameters(), false)];
         $first = $this->facts->firstDay($vehicle);
         // The month to switch to from a year: its last one.
@@ -45,6 +46,8 @@ class ReviewController extends Controller
         return Inertia::render('Review', [
             'review' => $this->presenter->present($this->facts->for($vehicle, $period), $period),
             'photo' => $vehicle->image_exists ? ['url' => $vehicle->image_url] : null,
+            // As others would see them, when they are shared.
+            'trips' => SharedReviewController::map($lines),
             'periods' => [
                 'year' => $link($period->isYear() ? $period : $other),
                 'month' => $link($period->isYear() ? $other : $period),
@@ -56,7 +59,7 @@ class ReviewController extends Controller
                 'previewUrl' => route('review.preview', $period->parameters(), false),
                 'days' => ReviewShare::DAYS,
                 // Whether there is anything to put on a map.
-                'hasTrips' => $this->trips->lines($vehicle, $period) !== [],
+                'hasTrips' => $lines !== [],
             ],
             'shares' => fn () => $this->shares($vehicle),
         ]);

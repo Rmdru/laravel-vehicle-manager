@@ -632,6 +632,17 @@ class TripPlannerTest extends TestCase
         Queue::assertPushed(PlanTrip::class, 1);
     }
 
+    public function test_a_trip_of_an_earlier_day_keeps_its_own_departure()
+    {
+        $this->fakeApis();
+        $trip = $this->plan($this->trip($this->signInWithVehicle(), ['time_at' => '2026-09-01 06:00:00']));
+
+        // TomTom does not plan in the past: it is asked as if the trip leaves now.
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), 'departAt=now'));
+        $this->assertSame('2026-09-01T08:00:00+02:00', $trip->plan['routes'][0]['departure_at']);
+        $this->assertStringStartsWith('2026-09-01T', $trip->plan['routes'][0]['arrival_at']);
+    }
+
     public function test_choosing_a_stop_plans_again_with_the_same_routes()
     {
         $this->fakeApis();
