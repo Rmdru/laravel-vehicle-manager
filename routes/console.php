@@ -16,6 +16,7 @@ use App\Console\Commands\SyncNotifications;
 use App\Console\Commands\WarmTripPlannerCache;
 use App\Models\FuelAdvice;
 use App\Models\PushMessage;
+use App\Models\ReviewShare;
 use App\Models\StationPriceHistory;
 use App\Models\VehicleAdvice;
 use App\Models\VehicleNews;
@@ -46,4 +47,4 @@ Schedule::command(SyncNotifications::class)->daily()->at('03:30')->withoutOverla
 Schedule::command(QueueMonthlySummaryPushes::class)->monthlyOn(1, '04:00')->onOneServer();
 // Each push notification at its own moment: something critical at once, the rest at the moment of the owner.
 Schedule::command(SendPushNotifications::class)->everyFiveMinutes()->withoutOverlapping()->onOneServer();
-Schedule::command('model:prune', ['--model' => [FuelAdvice::class, VehicleAdvice::class, VehicleSummary::class, VehicleNotification::class, PushMessage::class, StationPriceHistory::class, VehicleNews::class]])->daily()->onOneServer();
+Schedule::command('model:prune', ['--model' => [FuelAdvice::class, VehicleAdvice::class, VehicleSummary::class, VehicleNotification::class, PushMessage::class, StationPriceHistory::class, VehicleNews::class, ReviewShare::class]])->daily()->onOneServer();

@@ -21,7 +21,10 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PushMessageController;
 use App\Http\Controllers\ReconditioningController;
 use App\Http\Controllers\RefuelingController;
+use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\ReviewShareController;
 use App\Http\Controllers\ServiceController;
+use App\Http\Controllers\SharedReviewController;
 use App\Http\Controllers\StationMapController;
 use App\Http\Controllers\TaxController;
 use App\Http\Controllers\TimelineController;
@@ -31,6 +34,7 @@ use App\Http\Controllers\VehicleAdviceController;
 use App\Http\Controllers\VehicleController;
 use App\Http\Controllers\VignetteController;
 use App\Http\Middleware\CreateFirstVehicle;
+use App\Http\Middleware\KeepPrivate;
 use Illuminate\Support\Facades\Route;
 
 Route::post('locale', LocaleController::class)->name('locale.update');
@@ -42,6 +46,14 @@ Route::post('push/{message}/action/{action}', [PushMessageController::class, 'ac
     ->middleware(['signed:relative', 'throttle:30,1'])
     ->whereIn('action', ['dismiss', 'done'])
     ->name('push.action');
+
+// A review that was shared: open to anyone with the link, until it expires.
+Route::middleware([KeepPrivate::class, 'throttle:60,1,shared-review'])
+    ->where(['token' => '[A-Za-z0-9]{48}'])
+    ->group(function () {
+        Route::get('shared/{token}', [SharedReviewController::class, 'show'])->name('shared-review');
+        Route::get('shared/{token}/photo', [SharedReviewController::class, 'photo'])->name('shared-review.photo');
+    });
 
 Route::middleware(['auth', 'verified'])->group(function () {
     // The garage is reachable without a vehicle, so that the first one can be created.
@@ -55,6 +67,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware(CreateFirstVehicle::class)->group(function () {
         Route::get('/', DashboardController::class)->name('dashboard');
         Route::get('timeline', TimelineController::class)->name('timeline');
+        // A look back on a month or a year, and the links to share it with.
+        Route::where(['year' => '(19|20)\d{2}', 'month' => '0?[1-9]|1[0-2]'])->group(function () {
+            Route::get('review/{year?}/{month?}', [ReviewController::class, 'show'])->name('review');
+            Route::get('review-preview/{year}/{month?}', [ReviewController::class, 'preview'])->middleware(KeepPrivate::class)->name('review.preview');
+            Route::post('review-shares/{year}/{month?}', [ReviewShareController::class, 'store'])->middleware('throttle:20,1,review-shares')->name('review-shares.store');
+        });
+        Route::delete('review-shares/{share}', [ReviewShareController::class, 'destroy'])->name('review-shares.destroy');
         Route::get('tips', [VehicleAdviceController::class, 'index'])->name('tips');
         Route::get('cost-forecast', CostForecastController::class)->name('cost-forecast');
         Route::post('fuel-prices/refresh', [DashboardController::class, 'refreshFuelPrices'])->name('fuel-prices.refresh');

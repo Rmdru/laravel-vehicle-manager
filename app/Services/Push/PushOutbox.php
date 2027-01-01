@@ -8,6 +8,7 @@ use App\Models\PushMessage;
 use App\Models\Vehicle;
 use App\Models\VehicleAdvice;
 use App\Models\VehicleNotification;
+use App\Support\ReviewPeriod;
 use App\Support\StatusNotification;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
@@ -99,7 +100,8 @@ class PushOutbox
     }
 
     /**
-     * The summary of the month that just ended is there to look back on.
+     * The month that just ended is there to look back on; after December
+     * the whole year, in a single notification.
      */
     public function summary(Vehicle $vehicle, CarbonImmutable $month): ?PushMessage
     {
@@ -107,14 +109,16 @@ class PushOutbox
             return null;
         }
 
+        $period = ReviewPeriod::of($month, $month->month !== 12);
+
         return $this->inOwnersLocale($vehicle, fn () => $this->queue($vehicle, [
             'kind' => PushMessage::SUMMARY,
             'urgency' => 'info',
             'reference' => 'summary:'.$month->format('Y-m'),
-            'title' => __('Your car in :month', ['month' => $month->locale(app()->getLocale())->isoFormat('MMMM')]),
-            'body' => __('See what the month brought, and what it cost.')."\n".$this->name($vehicle),
+            'title' => __('Your car in :month', ['month' => $period->isYear() ? $period->label() : $month->locale(app()->getLocale())->isoFormat('MMMM')]),
+            'body' => __($period->isYear() ? 'See what the year brought, and what it cost.' : 'See what the month brought, and what it cost.')."\n".$this->name($vehicle),
             'icon' => 'ic:round-calendar-month',
-            'url' => route('dashboard'),
+            'url' => route('review', $period->parameters()),
         ]));
     }
 

@@ -148,7 +148,7 @@ export const TRAFFIC: Record<
         label: 'Accident',
     },
     broken_down: {
-        icon: 'mdi:car-cog',
+        icon: 'mdi:car-wrench',
         color: '#f59e0b',
         label: 'Broken down vehicle',
     },

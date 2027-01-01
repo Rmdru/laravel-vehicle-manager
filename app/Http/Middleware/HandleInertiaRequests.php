@@ -7,6 +7,7 @@ use App\Support\CurrentVehicle;
 use App\Support\Navigation;
 use App\Support\VehiclePresenter;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -39,6 +40,17 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        // A review as others see it: nothing of the account, also when its owner looks.
+        if ($request->routeIs('shared-review', 'review.preview')) {
+            Inertia::flushShared();
+
+            return [
+                'name' => config('app.name'),
+                'locale' => fn () => app()->getLocale(),
+                't' => fn () => Navigation::translations(),
+            ];
+        }
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),

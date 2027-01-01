@@ -174,4 +174,39 @@ class Geo
 
         return $encoded;
     }
+
+    /**
+     * The points of a line in the encoded polyline format (precision 5).
+     *
+     * @return list<array{float, float}>
+     */
+    public static function decodePolyline(string $encoded): array
+    {
+        $points = [];
+        $point = [0, 0];
+        $axis = 0;
+        $value = 0;
+        $shift = 0;
+
+        foreach ($encoded === '' ? [] : str_split($encoded) as $character) {
+            $byte = ord($character) - 63;
+            $value |= ($byte & 0x1F) << $shift;
+            $shift += 5;
+
+            if ($byte >= 0x20) {
+                continue;
+            }
+
+            $point[$axis] += $value & 1 ? ~($value >> 1) : $value >> 1;
+            $value = $shift = 0;
+
+            if ($axis === 1) {
+                $points[] = [$point[0] / 1e5, $point[1] / 1e5];
+            }
+
+            $axis = 1 - $axis;
+        }
+
+        return $points;
+    }
 }

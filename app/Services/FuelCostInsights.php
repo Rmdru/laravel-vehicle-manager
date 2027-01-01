@@ -84,9 +84,7 @@ class FuelCostInsights
         }
 
         $difference = $now['costs'] - $before['costs'];
-        // The logarithmic mean of the costs: what makes the parts add up.
-        $weight = abs($difference) < 0.005 ? $now['costs'] : $difference / log($now['costs'] / $before['costs']);
-        $part = fn (string $figure) => $weight * log($now[$figure] / $before[$figure]);
+        $parts = $this->split($now, $before);
         $unit = $this->unit($vehicle);
 
         return [
@@ -99,13 +97,62 @@ class FuelCostInsights
             'trend' => $difference <=> 0,
             'perYear' => $this->signed($difference * 12),
             'parts' => [
-                $this->part('price', __('Fuel price'), 'ic:round-local-gas-station', $part('price'),
+                $this->part('price', __('Fuel price'), 'ic:round-local-gas-station', $parts['price'],
                     '€ '.$this->number($before['price'], 3).' → € '.$this->number($now['price'], 3).'/'.$unit['short']),
-                $this->part('distance', __('Distance driven'), 'mdi:map-marker-distance', $part('km'),
+                $this->part('distance', __('Distance driven'), 'mdi:map-marker-distance', $parts['distance'],
                     __(':before → :now km per month', ['before' => $this->number($before['km'], 0), 'now' => $this->number($now['km'], 0)])),
-                $this->part('consumption', __('Consumption'), 'mdi:engine', $part('consumption'),
+                $this->part('consumption', __('Consumption'), 'mdi:engine', $parts['consumption'],
                     $this->number($before['consumption'], 1).' → '.$this->number($now['consumption'], 1).' '.$unit['consumption']),
             ],
+        ];
+    }
+
+    /**
+     * The same split between two periods of choice, in numbers: the costs per
+     * month of both, and the parts of the difference. Null when either period
+     * has too few refuelings.
+     *
+     * @return array{now: float, before: float, price: float, distance: float, consumption: float}|null
+     */
+    public function between(Vehicle $vehicle, CarbonImmutable $from, CarbonImmutable $until, CarbonImmutable $beforeFrom, CarbonImmutable $beforeUntil): ?array
+    {
+        $refuelings = $this->refuelings($vehicle)->filter(fn (Refueling $refueling) => $this->distance($refueling) > 0 && (float) $refueling->fuel_consumption > 0);
+        $odometer = Odometer::of($vehicle);
+        $now = $this->figures($refuelings, $odometer, $from, $until);
+        $before = $this->figures($refuelings, $odometer, $beforeFrom, $beforeUntil);
+
+        if ($now === null || $before === null) {
+            return null;
+        }
+
+        $parts = $this->split($now, $before);
+
+        return [
+            'now' => round($now['costs'], 2),
+            'before' => round($before['costs'], 2),
+            'price' => round($parts['price'], 2),
+            'distance' => round($parts['distance'], 2),
+            'consumption' => round($parts['consumption'], 2),
+        ];
+    }
+
+    /**
+     * What the price, the distance and the consumption did to the costs, by
+     * logarithmic mean weights: what makes the parts add up to the difference.
+     *
+     * @param  array{km: float, consumption: float, price: float, costs: float, ...}  $now
+     * @param  array{km: float, consumption: float, price: float, costs: float, ...}  $before
+     * @return array{price: float, distance: float, consumption: float}
+     */
+    private function split(array $now, array $before): array
+    {
+        $difference = $now['costs'] - $before['costs'];
+        $weight = abs($difference) < 0.005 ? $now['costs'] : $difference / log($now['costs'] / $before['costs']);
+
+        return [
+            'price' => $weight * log($now['price'] / $before['price']),
+            'distance' => $weight * log($now['km'] / $before['km']),
+            'consumption' => $weight * log($now['consumption'] / $before['consumption']),
         ];
     }
 

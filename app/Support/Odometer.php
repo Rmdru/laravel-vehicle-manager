@@ -68,6 +68,14 @@ final class Odometer
     }
 
     /**
+     * The day of the last reading; null without readings.
+     */
+    public function lastDay(): ?CarbonImmutable
+    {
+        return $this->readings->last()['date'] ?? null;
+    }
+
+    /**
      * The odometer at the end of a day, and whether it is an estimate. Null
      * before the first reading, or after the last one without a pace to go by.
      *

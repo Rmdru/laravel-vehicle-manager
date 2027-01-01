@@ -66,6 +66,23 @@ class VehicleImage
     }
 
     /**
+     * The image for someone else than the owner: made anew, so that nothing
+     * the camera wrote in the file (such as where it was taken) comes along.
+     * Null without an image that can be read.
+     */
+    public static function withoutMetadata(Vehicle $vehicle): ?string
+    {
+        if (! $vehicle->image_exists) {
+            return null;
+        }
+
+        $disk = Storage::disk('private');
+        $picture = self::read((string) $disk->get($vehicle->image_path), $disk->path($vehicle->image_path));
+
+        return $picture === null ? null : self::encode($picture);
+    }
+
+    /**
      * The path of the image at the given width, or of the largest one when it
      * is not stored at that width.
      */
