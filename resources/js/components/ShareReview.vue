@@ -95,7 +95,7 @@ function withdraw(share: ReviewShare) {
                 <DialogDescription>
                     {{
                         t(
-                            'Anyone with the link can view this review, without an account. Your favorite gas station is shown; your license plate, parking and toll locations, fines and damage never are.',
+                            'Anyone with the link can view this review, without an account. Your favorite gas station and most driven toll road are shown; your license plate, where you parked, fines and damage never are.',
                         )
                     }}
                 </DialogDescription>

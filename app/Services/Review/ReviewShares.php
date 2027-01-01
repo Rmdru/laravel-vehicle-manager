@@ -62,7 +62,7 @@ class ReviewShares
     /**
      * The facts others may see. Every one is named here, so that a fact added
      * to the review is not shared until it is added here as well. Left out:
-     * the license plate, places (toll sections, parking; not the favorite gas station), fines
+     * the license plate, where was parked (only how often; the favorite gas station and toll road are shown), fines
      * and damage (the trips are apart, see ReviewTrips), and without amounts everything in euros.
      *
      * @param  array<string, mixed>  $facts
@@ -79,7 +79,7 @@ class ReviewShares
                 'count', 'amount', 'consumption', 'consumption_before', 'thriftiest', 'thirstiest', 'station',
                 ...($withAmounts ? ['cheapest', 'dearest'] : []),
             ]),
-            'road' => Arr::only($facts['road'], ['countries', 'tolls', 'ferries']),
+            'road' => Arr::only($facts['road'], ['countries', 'tolls', 'toll_section', 'parkings', 'ferries']),
             'care' => Arr::only($facts['care'], ['maintenances', 'washes', 'findings']),
         ];
     }

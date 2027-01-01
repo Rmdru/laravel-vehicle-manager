@@ -57,9 +57,9 @@ onMounted(() => (mounted.value = true));
                 <AppIcon name="mdi:map-marker-path" class="size-5" />
             </span>
             <div>
-                <h2 class="font-semibold">{{ t('Trips') }}</h2>
+                <h2 class="font-semibold">{{ t('Highlighted trips') }}</h2>
                 <p class="text-sm text-muted-foreground">
-                    {{ t('A selection: not every trip is on the map.') }}
+                    {{ t('A few of the journeys from this period.') }}
                 </p>
             </div>
         </header>

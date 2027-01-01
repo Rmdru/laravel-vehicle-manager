@@ -1391,7 +1391,7 @@
     "A year before": "Een jaar eerder",
     "About as much as usual": "Ongeveer evenveel als anders",
     "Active links": "Actieve links",
-    "Anyone with the link can view this review, without an account. Your favorite gas station is shown; your license plate, parking and toll locations, fines and damage never are.": "Iedereen met de link kan deze terugblik bekijken, zonder account. Je favoriete tankstation is te zien; je kenteken, parkeer- en tollocaties, boetes en schade nooit.",
+    "Anyone with the link can view this review, without an account. Your favorite gas station and most driven toll road are shown; your license plate, where you parked, fines and damage never are.": "Iedereen met de link kan deze terugblik bekijken, zonder account. Je favoriete tankstation en meest gereden toltraject zijn te zien; je kenteken, parkeerlocaties, boetes en schade nooit.",
     "Average :km a month": "Gemiddeld :km per maand",
     "Average month": "Gemiddelde maand",
     "Average of the year before": "Gemiddelde van het jaar ervoor",
@@ -1461,6 +1461,7 @@
     "Amsterdam – Rome": "Amsterdam – Rome",
     "Amsterdam – Paris": "Amsterdam – Parijs",
     "with trips": "met reizen",
-    "A selection: not every trip is on the map.": "Een selectie: niet elke rit staat op de kaart.",
+    "A few of the journeys from this period.": "Een greep uit de reizen van deze periode.",
+    "Highlighted trips": "Uitgelichte reizen",
     "A map with the routes of the trips you planned here and whose date has passed. The areas around your home, starting points and destinations are left out.": "Een kaart met de routes van reizen die je hier hebt gepland en waarvan de datum voorbij is. De gebieden rond je huis, vertrekpunten en bestemmingen worden weggelaten."
 }

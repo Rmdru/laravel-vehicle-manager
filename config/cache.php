@@ -1,5 +1,7 @@
 <?php
 
+use App\Services\TripPlanner\Route;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 return [
@@ -36,7 +38,8 @@ return [
 
         'array' => [
             'driver' => 'array',
-            'serialize' => false,
+            // As the other stores do: a test notices a class that is missing in serializable_classes.
+            'serialize' => true,
         ],
 
         'database' => [
@@ -131,6 +134,10 @@ return [
     |
     */
 
-    'serializable_classes' => false,
+    'serializable_classes' => [
+        // The routes the trip planner keeps, with their departure and arrival.
+        Route::class,
+        CarbonImmutable::class,
+    ],
 
 ];

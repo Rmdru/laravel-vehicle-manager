@@ -312,7 +312,11 @@ class ReviewPresenter
         $count = fn (string $key, string $label, string $icon) => ($road[$key] ?? 0) > 0 ? $this->row($label, $this->number($road[$key]).'×', icon: $icon) : null;
         $rows = array_values(array_filter([
             $count('tolls', __('Toll passages'), 'mdi:boom-gate'),
-            $section === null ? null : $this->row(__('Most driven toll road'), $section['times'].'×', $section['name'], 'mdi:road-variant'),
+            $section === null ? null : [
+                ...$this->row(__('Most driven toll road'), $section['times'].'×', $section['name'], 'mdi:road-variant'),
+                'country' => $section['country'] === null ? null : $this->country($section['country']),
+                'roads' => $section['roads'],
+            ],
             $count('parkings', __('Paid parking'), 'fa7-solid:square-parking'),
             $count('ferries', __('Transport trains & ferry services'), 'mdi:train-car-flatbed-car'),
             $count('fines', __('Fines'), 'maki:police'),
@@ -326,11 +330,19 @@ class ReviewPresenter
             $road['countries'] === [] ? null : trans_choice(':count country|:count countries', count($road['countries'])),
             detail: $road['countries'] === [] ? null : __('where you refueled or paid toll'),
             rows: $rows,
-            countries: array_map(fn (string $iso) => [
-                'isoCode' => $iso,
-                'name' => extension_loaded('intl') ? (Locale::getDisplayRegion('-'.$iso, app()->getLocale()) ?: $iso) : $iso,
-            ], $road['countries']),
+            countries: array_map($this->country(...), $road['countries']),
         );
+    }
+
+    /**
+     * @return array{isoCode: string, name: string}
+     */
+    private function country(string $iso): array
+    {
+        return [
+            'isoCode' => $iso,
+            'name' => extension_loaded('intl') ? (Locale::getDisplayRegion('-'.$iso, app()->getLocale()) ?: $iso) : $iso,
+        ];
     }
 
     /**
@@ -385,7 +397,7 @@ class ReviewPresenter
      */
     private function row(string $label, string $value, ?string $detail = null, ?string $icon = null): array
     {
-        return ['label' => $label, 'value' => $value, 'detail' => $detail, 'icon' => $icon, 'share' => null, 'tone' => 'neutral'];
+        return ['label' => $label, 'value' => $value, 'detail' => $detail, 'icon' => $icon, 'share' => null, 'tone' => 'neutral', 'country' => null, 'roads' => []];
     }
 
     /**

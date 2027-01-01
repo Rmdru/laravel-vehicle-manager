@@ -323,7 +323,7 @@ class Navigation
             '1 day',
             ':days days',
             'Active links',
-            'Anyone with the link can view this review, without an account. Your favorite gas station is shown; your license plate, parking and toll locations, fines and damage never are.',
+            'Anyone with the link can view this review, without an account. Your favorite gas station and most driven toll road are shown; your license plate, where you parked, fines and damage never are.',
             'By month',
             'By year',
             'Copy',
@@ -347,7 +347,8 @@ class Navigation
             'with amounts',
             'with photo',
             'with trips',
-            'A selection: not every trip is on the map.',
+            'A few of the journeys from this period.',
+            'Highlighted trips',
             'A map with the routes of the trips you planned here and whose date has passed. The areas around your home, starting points and destinations are left out.',
         ];
 

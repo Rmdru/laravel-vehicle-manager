@@ -2,6 +2,7 @@
 import AppIcon from '@/components/AppIcon.vue';
 import BrandLogo from '@/components/BrandLogo.vue';
 import CountryFlag from '@/components/CountryFlag.vue';
+import RoadBadge from '@/components/trips/RoadBadge.vue';
 import { timelineTint } from '@/lib/timeline';
 
 type Tone = 'neutral' | 'success' | 'warning';
@@ -34,6 +35,9 @@ export type ReviewData = {
             // Percent of the whole, drawn as a bar; null without one.
             share: number | null;
             tone: Tone;
+            // Of a section of toll road: where it is, and the numbers of its roads.
+            country: { isoCode: string; name: string } | null;
+            roads: { label: string; classes: string }[];
         }[];
         // One per month of a year.
         bars: {
@@ -241,6 +245,23 @@ const tint = (group: string) =>
                                         class="block text-xs wrap-break-word text-muted-foreground"
                                     >
                                         {{ row.detail }}
+                                    </span>
+                                    <span
+                                        v-if="row.country || row.roads.length"
+                                        class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+                                    >
+                                        <RoadBadge
+                                            v-for="road in row.roads"
+                                            :key="road.label"
+                                            :road="road"
+                                        />
+                                        <CountryFlag
+                                            v-if="row.country"
+                                            :iso-code="row.country.isoCode"
+                                            :name="row.country.name"
+                                            class="[&_svg]:size-4"
+                                            show-name
+                                        />
                                     </span>
                                 </span>
                                 <span

@@ -224,7 +224,7 @@ class ReviewTest extends TestCase
     public function test_what_is_private_is_nowhere_on_the_shared_page()
     {
         $vehicle = $this->vehicle();
-        Toll::factory()->for($vehicle)->count(3)->create(['start_date' => '2026-05-05', 'country' => 'netherlands', 'road_type' => 'highway', 'road' => ['A24'], 'start_location' => 'Geheimtunnel', 'end_location' => null, 'price' => 2]);
+        Toll::factory()->for($vehicle)->count(3)->create(['start_date' => '2026-05-05', 'country' => 'netherlands', 'road_type' => 'highway', 'road' => ['A24'], 'start_location' => 'Toltunnel', 'end_location' => null, 'price' => 2]);
         Parking::factory()->for($vehicle)->create(['end_time' => '2026-05-05 12:00:00', 'location' => 'Geheimplein', 'price' => 5]);
         Fine::factory()->for($vehicle)->create(['date' => '2026-05-05', 'price' => 777]);
         Accident::factory()->for($vehicle)->create(['datetime' => '2026-05-05 12:00:00', 'total_price' => 100]);
@@ -241,6 +241,10 @@ class ReviewTest extends TestCase
 
             // The favorite station is, also without the amounts.
             $this->assertStringContainsString('Shell Favoriet', $review);
+            // So are the most driven toll road, and how often was parked.
+            $this->assertStringContainsString('Toltunnel', $review);
+            $this->assertStringContainsString('A24', $review);
+            $this->assertStringContainsString('Paid parking', $review);
 
             foreach (['Fine', 'Accident', '777'] as $private) {
                 $this->assertStringNotContainsString($private, $review);
@@ -252,7 +256,19 @@ class ReviewTest extends TestCase
         }
 
         // The owner does see them.
-        $this->get(route('review', [2026]))->assertSee('Geheimtunnel')->assertSee('Fines');
+        $this->get(route('review', [2026]))->assertSee('Toltunnel')->assertSee('Fines');
+    }
+
+    public function test_the_most_driven_toll_road_tells_its_country_and_road_numbers()
+    {
+        $vehicle = $this->vehicle();
+        Toll::factory()->for($vehicle)->count(3)->create(['start_date' => '2026-05-05', 'country' => 'netherlands', 'road_type' => 'highway', 'road' => ['A24', 'A15'], 'start_location' => 'Blankenburg', 'end_location' => null, 'price' => 2]);
+
+        $row = collect($this->get(route('review', [2026]))->inertiaProps('review.cards'))->firstWhere('key', 'road')['rows'][1];
+
+        $this->assertSame('Blankenburg', $row['detail']);
+        $this->assertSame('NL', $row['country']['isoCode']);
+        $this->assertSame(['A24', 'A15'], array_column($row['roads'], 'label'));
     }
 
     public function test_only_named_facts_are_shared()

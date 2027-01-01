@@ -1393,7 +1393,7 @@
     "A year before": "Un an plus tôt",
     "About as much as usual": "À peu près comme d’habitude",
     "Active links": "Liens actifs",
-    "Anyone with the link can view this review, without an account. Your favorite gas station is shown; your license plate, parking and toll locations, fines and damage never are.": "Toute personne disposant du lien peut voir cette rétrospective, sans compte. Votre station-service favorite est visible ; votre plaque, les lieux de stationnement et de péage, les amendes et les dommages ne le sont jamais.",
+    "Anyone with the link can view this review, without an account. Your favorite gas station and most driven toll road are shown; your license plate, where you parked, fines and damage never are.": "Toute personne disposant du lien peut voir cette rétrospective, sans compte. Votre station-service favorite et votre tronçon à péage le plus emprunté sont visibles ; votre plaque, les lieux de stationnement, les amendes et les dommages ne le sont jamais.",
     "Average :km a month": "En moyenne :km par mois",
     "Average month": "Mois moyen",
     "Average of the year before": "Moyenne de l’année précédente",
@@ -1463,6 +1463,7 @@
     "Amsterdam – Rome": "Amsterdam – Rome",
     "Amsterdam – Paris": "Amsterdam – Paris",
     "with trips": "avec les trajets",
-    "A selection: not every trip is on the map.": "Une sélection : tous les trajets ne figurent pas sur la carte.",
+    "A few of the journeys from this period.": "Quelques-uns des voyages de cette période.",
+    "Highlighted trips": "Voyages à la une",
     "A map with the routes of the trips you planned here and whose date has passed. The areas around your home, starting points and destinations are left out.": "Une carte avec les itinéraires des trajets planifiés ici dont la date est passée. Les zones autour de votre domicile, des départs et des destinations sont masquées."
 }

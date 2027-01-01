@@ -498,7 +498,12 @@ class ReviewFacts
         return [
             'countries' => $countries,
             'tolls' => $tolls->count(),
-            'toll_section' => $section !== null && $section['passages'] >= self::FAVORITE_AT_LEAST ? ['name' => $section['label'], 'times' => $section['passages']] : null,
+            'toll_section' => $section !== null && $section['passages'] >= self::FAVORITE_AT_LEAST ? [
+                'name' => $section['label'],
+                'times' => $section['passages'],
+                'country' => $section['isoCode'],
+                'roads' => $section['roads'],
+            ] : null,
             'parkings' => $vehicle->parkings()->whereBetween('end_time', $range)->count(),
             'ferries' => $vehicle->ferries()->whereBetween('start_date', $range)->count(),
             'fines' => $vehicle->fines()->whereBetween('date', $range)->count(),

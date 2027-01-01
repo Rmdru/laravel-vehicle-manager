@@ -640,7 +640,8 @@ class TripPlannerTest extends TestCase
         $routing = fn () => Http::recorded(fn (Request $request) => str_contains($request->url(), 'calculateRoute'))->count();
         $calls = $routing();
 
-        $this->plan($trip);
+        // The kept routes come out of the cache as they went in.
+        $this->assertSame(Trip::STATUS_PLANNED, $this->plan($trip)->status);
         $this->assertSame($calls, $routing());
 
         // Refreshing asks TomTom again.
