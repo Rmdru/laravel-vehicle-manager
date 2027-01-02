@@ -13,13 +13,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * A review for who has the link. A link that expired, was withdrawn or never
- * was there is the same: not found.
+ * was there is the same as a page that does not exist.
  */
 class SharedReviewController extends Controller
 {
     public function show(string $token, ReviewPresenter $presenter): Response
     {
-        $share = ReviewShare::findByToken($token) ?? abort(404);
+        $share = ReviewShare::findByToken($token) ?? NotFoundController::answer();
 
         // In the language it was shared in.
         app()->setLocale($share->locale);
@@ -48,7 +48,9 @@ class SharedReviewController extends Controller
         $share = ReviewShare::findByToken($token);
         $disk = Storage::disk('private');
 
-        abort_unless($share !== null && $share->with_photo && $disk->exists($share->photoPath()), 404);
+        if ($share === null || ! $share->with_photo || ! $disk->exists($share->photoPath())) {
+            NotFoundController::answer();
+        }
 
         return $disk->response($share->photoPath(), 'photo.webp', ['Content-Type' => 'image/webp']);
     }

@@ -316,6 +316,49 @@ class ReviewTest extends TestCase
         $this->get(route('shared-review', $deleted))->assertNotFound();
     }
 
+    public function test_a_link_that_does_not_work_looks_like_a_page_that_does_not_exist()
+    {
+        // As in production: without the trace of an error.
+        config(['app.debug' => false]);
+        $expired = $this->share($this->vehicle(), days: 1);
+        $this->travel(25)->hours();
+
+        $answer = function (string $url, string $method = 'get') {
+            // Each as a new visitor.
+            $this->flushSession();
+            cache()->flush();
+            $response = $this->{$method}($url);
+            $headers = $response->headers->all();
+            $cookies = array_map(fn ($cookie) => $cookie->getName(), $response->headers->getCookies());
+            unset($headers['set-cookie']);
+
+            return [$response->getStatusCode(), $headers, $cookies, $response->getContent()];
+        };
+        $links = [
+            route('shared-review', $expired),
+            route('shared-review.photo', $expired),
+            route('shared-review', str_repeat('a', 48)),
+            '/shared/short',
+            '/shared',
+        ];
+
+        // Signed in: not found.
+        foreach ($links as $url) {
+            $this->get($url)->assertNotFound();
+        }
+
+        auth()->logout();
+        $this->get('/does-not-exist')->assertRedirect(route('login'))->assertSessionMissing('url.intended');
+
+        foreach (['get', 'getJson', 'post'] as $method) {
+            $unknown = $answer('/does-not-exist', $method);
+
+            foreach ($links as $url) {
+                $this->assertSame($unknown, $answer($url, $method), "{$method} {$url}");
+            }
+        }
+    }
+
     public function test_only_the_owner_makes_and_withdraws_links()
     {
         $vehicle = $this->vehicle();
@@ -362,7 +405,7 @@ class ReviewTest extends TestCase
         $this->assertStringNotContainsString($comment, $photo);
 
         $this->travel(8)->days();
-        $this->get(route('shared-review.photo', $with))->assertNotFound();
+        $this->get(route('shared-review.photo', $with))->assertRedirect(route('login'));
         $this->artisan('model:prune', ['--model' => [ReviewShare::class]])->assertSuccessful();
         $this->assertDatabaseCount('review_shares', 0);
         Storage::disk('private')->assertMissing($share->photoPath());

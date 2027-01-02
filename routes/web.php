@@ -14,6 +14,7 @@ use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaintenancePlanController;
 use App\Http\Controllers\ManifestController;
+use App\Http\Controllers\NotFoundController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ParkingController;
 use App\Http\Controllers\PowertrainComparisonController;
@@ -53,6 +54,9 @@ Route::middleware([KeepPrivate::class, 'throttle:60,1,shared-review'])
     ->group(function () {
         Route::get('shared/{token}', [SharedReviewController::class, 'show'])->name('shared-review');
         Route::get('shared/{token}/photo', [SharedReviewController::class, 'photo'])->name('shared-review.photo');
+        // Every page that does not exist, in this group on purpose: with the
+        // same headers and limit, a link that does not work looks no different.
+        Route::fallback(NotFoundController::class);
     });
 
 Route::middleware(['auth', 'verified'])->group(function () {
