@@ -29,12 +29,13 @@ class FuelAdvisor implements Agent, HasStructuredOutput, HasTools
         .'official maximum prices (Belgium and Luxembourg publish them in advance), the recent trend of crude oil '
         .'prices, and holidays or events in the coming days that push the prices up';
 
-    /** What each action of FuelAdvice::ACTIONS means. */
-    private const ACTIONS = [
-        'refuel_now' => 'refuel today or tomorrow, because the tank is (nearly) due or the prices are about to rise.',
-        'wait' => 'wait until the recommended date, because the prices are falling and the tank allows it.',
-        'refuel_abroad' => 'refuel in the given country, because it saves money even with the detour.',
-        'anytime' => 'no moment or place stands out.',
+    /** What each verdict of FuelAdvice::VERDICTS means. */
+    private const VERDICTS = [
+        'refuel_now' => 'refuel today or tomorrow.',
+        'wait' => 'wait until about the verdict_date, as the prices are going down.',
+        'anytime' => 'no moment stands out.',
+        'not_worth_it' => 'the detour to this country costs more than it saves.',
+        'only_if_there' => 'only refuel there when the driver happens to be there.',
     ];
 
     /**
@@ -44,6 +45,7 @@ class FuelAdvisor implements Agent, HasStructuredOutput, HasTools
      * @param  string|null  $key  The API key to use, one of those configured; null for the configured one.
      * @param  bool  $oldFuel  The E10 in the tank is getting old: the detour is no objection.
      * @param  bool  $superPlus  The next refueling is the one in four with Super Plus.
+     * @param  array<int, string>  $all  Every country with prices: each gets an advice of its own.
      */
     public function __construct(
         private readonly string $language,
@@ -54,6 +56,7 @@ class FuelAdvisor implements Agent, HasStructuredOutput, HasTools
         private readonly ?string $key = null,
         private readonly bool $oldFuel = false,
         private readonly bool $superPlus = false,
+        private readonly array $all = [],
     ) {
         //
     }
@@ -86,8 +89,8 @@ class FuelAdvisor implements Agent, HasStructuredOutput, HasTools
         };
 
         $abroad = $this->abroad === []
-            ? 'Refueling abroad is not worth the detour for this driver (or where the driver lives is unknown): base the '
-                .'action, the country and the date on the home country. You may mention a cheaper country only '
+            ? 'Refueling abroad is not worth the detour for this driver (or where the driver lives is unknown): recommend '
+                .'the home country. You may mention a cheaper country only '
                 .'conditionally, as in "if you happen to be in <country>, refueling there is cheaper". driver_location is '
                 .'where the driver lives; where the driver is now is never known, so never say or suggest that the driver '
                 .'is in a country now.'
@@ -115,7 +118,7 @@ class FuelAdvisor implements Agent, HasStructuredOutput, HasTools
                 .'the engine clean); the prices in the facts are already those of Super Plus. Say so in the advice.'
             : '';
 
-        $actions = implode("\n", array_map(fn (string $action) => '- '.$action.': '.self::ACTIONS[$action], $this->actions()));
+        $verdicts = implode("\n", array_map(fn (string $verdict) => '- '.$verdict.': '.self::VERDICTS[$verdict], FuelAdvice::VERDICTS));
 
         return <<<TEXT
             You advise the driver of a vehicle on when and where to refuel, to pay as little as possible.
@@ -131,28 +134,32 @@ class FuelAdvisor implements Agent, HasStructuredOutput, HasTools
 
             own_gas_stations are the gas stations the driver refuels at, with how much less (negative) or more the
             driver paid there on average than the average price of the country that day. When one is clearly cheaper
-            than average, recommend it by name for the advised refueling (in the advised country).
+            than average, recommend it by name in the advice of its country.
 
             cheapest_gas_stations of a country are the gas stations with the lowest price today, by their own prices,
             near the home of the driver (for the home country) or near the crossing of the border nearest to the
-            driver (for another country), with their distance from there. When the advice is to refuel in a country
-            that has them, name the cheapest one or two with their price and distance; a gas station you name is
+            driver (for another country), with their distance from there. In the advice of a country that has them,
+            unless it is not worth the detour, name the cheapest one or two with their price and distance; a gas station you name is
             always one of this list or of own_gas_stations, never another one. A price_served is the price with
             service by an attendant, the price itself that of self service.
 
             {$web}
 
-            The action is one of:
-            {$actions}
+            What to do in each country is already decided by fixed rules: its verdict, with what it is because of
+            (verdict_because) and the day (verdict_date). Explain it, never contradict it or advise another moment;
+            news may be added as something to keep in mind. A verdict is one of:
+            {$verdicts}
 
-            Fill in the country when the advice is about where to refuel, else an empty string. Fill in the recommended
-            date (YYYY-MM-DD) when the advice names a day, else an empty string; it is never in the past and never long
-            after the expected date of the next refueling.
+            Fill in as country the one you recommend to refuel in; the summary is about that country alone,
+            names it, and says when to refuel there.
+            Under countries, give every country of the facts its own advice, also the ones you do not recommend: what
+            to do there, how its prices move, and how it compares with the home country.
 
             Write everything in {$this->language}, plainly, to the driver. Never use the field names or values of the
             facts as such (like old_fuel, worth_the_detour or netherlands): say what they mean in words. The summary is one sentence of at
-            most 110 characters. The advice is short Markdown: a few paragraphs or bullets, no headings, no tables,
-            and no links. Give two to four reasons of one short sentence each. The confidence is low when the facts
+            most 110 characters. The advice of a country is short Markdown of at most 80 words: a paragraph or two or
+            some bullets, no headings, no tables, and no links; one or two sentences are enough for a country that is
+            not worth the detour. Give each country one to three reasons of one short sentence each. The confidence is low when the facts
             are thin or the prices move without a clear trend.
             TEXT;
     }
@@ -166,35 +173,25 @@ class FuelAdvisor implements Agent, HasStructuredOutput, HasTools
     }
 
     /**
-     * Only the countries the advice can be about: the home country, and the
-     * ones worth the detour. Refueling abroad is no option without the latter.
+     * Only the countries to recommend refueling in: the home country, and the
+     * ones worth the detour. The others only get an advice of their own.
      */
     public function schema(JsonSchema $schema): array
     {
         return [
-            'action' => $schema->string()->enum($this->actions())->required(),
-            'country' => $schema->string()->enum(['', $this->home, ...$this->abroad])->required(),
-            'recommended_date' => $schema->string()->description('YYYY-MM-DD, or empty.')->required(),
+            'country' => $schema->string()->enum($this->countries())->description('The recommended country.')->required(),
             'confidence' => $schema->string()->enum(FuelAdvice::CONFIDENCES)->required(),
             'summary' => $schema->string()->required(),
-            'advice' => $schema->string()->description('Markdown.')->required(),
-            'reasons' => $schema->array()->items($schema->string())->required(),
+            'countries' => $schema->array()->items($schema->object([
+                'country' => $schema->string()->enum($this->all ?: $this->countries())->required(),
+                'advice' => $schema->string()->description('Markdown.')->required(),
+                'reasons' => $schema->array()->items($schema->string())->required(),
+            ]))->required(),
         ];
     }
 
     /**
-     * @return list<string>
-     */
-    public function actions(): array
-    {
-        return array_values(array_filter(
-            FuelAdvice::ACTIONS,
-            fn (string $action) => $action !== 'refuel_abroad' || $this->abroad !== [],
-        ));
-    }
-
-    /**
-     * @return list<string> The countries the advice can be about.
+     * @return list<string> The countries that can be recommended.
      */
     public function countries(): array
     {

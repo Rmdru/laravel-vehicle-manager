@@ -221,6 +221,11 @@ class FuelPrices
         $nearestDistance = self::SAME_STATION;
 
         foreach ($stations as $station) {
+            // A source may tell 0 for a price it does not know.
+            if ($station['price'] <= 0) {
+                continue;
+            }
+
             $distance = Geo::distance($latitude, $longitude, $station['latitude'], $station['longitude']);
 
             if ($distance <= $nearestDistance) {

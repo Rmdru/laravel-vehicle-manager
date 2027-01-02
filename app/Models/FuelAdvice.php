@@ -21,6 +21,9 @@ class FuelAdvice extends Model
 
     public const ACTIONS = ['refuel_now', 'wait', 'refuel_abroad', 'anytime'];
 
+    /** What to do in a country, by fixed rules: see FuelVerdict. */
+    public const VERDICTS = ['refuel_now', 'wait', 'anytime', 'not_worth_it', 'only_if_there'];
+
     public const CONFIDENCES = ['low', 'medium', 'high'];
 
     protected $fillable = [
@@ -33,6 +36,7 @@ class FuelAdvice extends Model
         'summary',
         'body',
         'reasons',
+        'countries',
         'sources',
         'facts',
         'model',
@@ -42,6 +46,7 @@ class FuelAdvice extends Model
     protected $casts = [
         'recommended_date' => 'date',
         'reasons' => 'array',
+        'countries' => 'array',
         'sources' => 'array',
         'facts' => 'array',
         'grounded' => 'boolean',

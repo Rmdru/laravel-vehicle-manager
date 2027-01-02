@@ -18,6 +18,7 @@ class FuelPrice extends Model
         'country',
         'fuel_type',
         'price',
+        'samples',
     ];
 
     protected $casts = [

@@ -12,6 +12,7 @@ use App\Services\TripPlanner\FuelPrices;
 use App\Services\TripPlanner\Geo;
 use App\Services\TripPlanner\PoiRepository;
 use App\Services\TripPlanner\Prices\StoredPrices;
+use App\Services\TripPlanner\StationMap;
 use App\Services\TripPlanner\VehicleRange;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
@@ -268,6 +269,36 @@ class StationMapTest extends TestCase
         $this->assertEqualsCanonicalizing(['Diesel', 'LPG'], array_column($prices[$pump->id], 'fuel_type'));
         // All fuels of an area in one request.
         $this->assertCount(1, Http::recorded(fn ($request) => str_contains($request->url(), 'api.anwb.nl')));
+    }
+
+    public function test_a_price_of_zero_is_no_price()
+    {
+        config(['tankerkoenig.api_key' => 'key']);
+        Http::fake(['creativecommons.tankerkoenig.de/*' => Http::response(['stations' => [
+            ['lat' => 52.5101, 'lng' => 13.4001, 'e5' => 1.859, 'e10' => 1.799, 'diesel' => 0],
+        ]])]);
+
+        $this->assertNull((new FuelPrices)->atStation('DE', 52.5101, 13.4001, 'diesel'));
+        $this->assertSame(1.799, (new FuelPrices)->atStation('DE', 52.5101, 13.4001, 'e10')['price']);
+    }
+
+    public function test_the_country_of_a_gas_station_follows_the_borders()
+    {
+        $map = app(StationMap::class);
+
+        foreach ([
+            'Cologne' => ['DE', 50.94, 6.96],
+            'Aachen' => ['DE', 50.77, 6.09],
+            'Eindhoven' => ['NL', 51.44, 5.47],
+            'Maastricht' => ['NL', 50.85, 5.69],
+            'Antwerp' => ['BE', 51.20, 4.40],
+            'Lille' => ['FR', 50.63, 3.06],
+        ] as $place => [$country, $latitude, $longitude]) {
+            $this->assertSame($country, $map->countryOf($this->poi(Poi::GAS_STATION, $latitude, $longitude)), $place);
+        }
+
+        // As it is tagged goes before the borders.
+        $this->assertSame('BE', $map->countryOf($this->poi(Poi::GAS_STATION, 51.44, 4.93, ['addr:country' => 'BE'])));
     }
 
     public function test_an_area_that_is_not_there_yet_is_fetched_in_the_background()

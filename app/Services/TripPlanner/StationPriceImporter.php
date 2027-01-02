@@ -70,6 +70,11 @@ class StationPriceImporter
 
         foreach ($source->all() as $station) {
             foreach ($station['prices'] as $price) {
+                // A source may tell 0 for a price it does not know.
+                if (round($price['price'], 3) <= 0) {
+                    continue;
+                }
+
                 $rows[] = [
                     'country' => $source->country(),
                     'source' => $name,

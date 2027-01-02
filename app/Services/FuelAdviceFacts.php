@@ -39,7 +39,7 @@ class FuelAdviceFacts
         'netherlands' => 'average pump price (CBS), published a few days late',
         'belgium' => 'official maximum price set by the government',
         'luxembourg' => 'official maximum price set by the government',
-        'germany' => 'median pump price of the day (Tankerkönig)',
+        'germany' => 'average pump price of the day, measured a few times (Tankerkönig)',
     ];
 
     /** What a fuel is compared with in a country that has no prices of it, in order. */
@@ -86,7 +86,7 @@ class FuelAdviceFacts
             ->whereIn('fuel_type', $candidates)
             ->whereDate('date', '>=', today()->subWeeks(self::PATTERN_WEEKS))
             ->orderBy('date')
-            ->get(['id', 'country', 'fuel_type', 'date', 'price'])
+            ->get(['id', 'country', 'fuel_type', 'date', 'price', 'samples'])
             ->groupBy('country')
             ->map(function (Collection $prices) use ($candidates) {
                 $type = collect($candidates)->first(fn (string $type) => $prices->contains('fuel_type', $type));
@@ -107,6 +107,8 @@ class FuelAdviceFacts
             ? ['lat' => (float) $user->latitude, 'lon' => (float) $user->longitude]
             : null;
 
+        $next = $this->nextRefueling($vehicle);
+
         return [
             'today' => today()->toDateString(),
             'weekday' => today()->englishDayOfWeek,
@@ -122,9 +124,11 @@ class FuelAdviceFacts
             'vehicle' => array_filter([
                 'tank_capacity_liters' => $vehicle->tank_capacity ?: null,
             ]),
-            'next_refueling' => $this->nextRefueling($vehicle),
+            'next_refueling' => $next,
             'countries' => $prices
                 ->map(fn (Collection $prices, string $country) => $this->country($vehicle, $country, $prices, $country === $home ? null : $homePrice, $location, $oldFuel))
+                // What to do in each country, whether or not it is the one advised.
+                ->map(fn (array $facts, string $country) => array_filter([...$facts, ...FuelVerdict::of($facts, $country === $home, $next, $oldFuel)], fn ($value) => $value !== null))
                 ->sortBy('latest_price')
                 ->values()
                 ->all(),
@@ -323,6 +327,8 @@ class FuelAdviceFacts
     private function country(Vehicle $vehicle, string $country, Collection $prices, ?float $homePrice, ?array $location, bool $oldFuel = false): array
     {
         $latest = $prices->last();
+        // The average of a day and the price of a moment cannot be compared: only the kind the latest one is.
+        $prices = $prices->filter(fn (FuelPrice $item) => ($item->samples === null) === ($latest->samples === null))->values();
         $price = (float) $latest->price;
         $date = Carbon::parse($latest->date);
 
@@ -339,6 +345,7 @@ class FuelAdviceFacts
             'price_kind' => self::PRICE_KINDS[$country] ?? 'average pump price',
             'latest_price' => round($price, 3),
             'latest_price_date' => $date->toDateString(),
+            'change_3_days' => $change(3),
             'change_7_days' => $change(7),
             'change_30_days' => $change(30),
             'lowest_price_12_weeks' => round((float) $prices->min('price'), 3),

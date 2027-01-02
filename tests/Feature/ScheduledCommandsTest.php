@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Enums\VehicleStatus;
 use App\Models\FuelDetourAggregate;
 use App\Models\FuelPrice;
+use App\Models\FuelPriceSample;
 use App\Models\Refueling;
 use App\Models\Vehicle;
+use Carbon\Carbon;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
@@ -183,6 +185,34 @@ class ScheduledCommandsTest extends TestCase
         $this->artisan('import:fuel-prices')->assertExitCode(0);
 
         $this->assertSame(3, FuelPrice::where('country', 'netherlands')->count());
+    }
+
+    public function test_the_price_of_germany_is_the_average_of_what_was_measured_over_the_day()
+    {
+        foreach ([['2026-05-26 06:00', 1.70], ['2026-05-26 12:00', 1.60], ['2026-05-26 21:00', 1.50]] as [$time, $price]) {
+            $this->travelTo(Carbon::parse($time, 'Europe/Berlin'));
+            Http::swap(new Factory);
+            Http::fake(['https://creativecommons.tankerkoenig.de/api/v4/stats*' => Http::response(['timestamp' => now()->toIso8601String(), 'E10' => ['median' => $price]])]);
+            $this->artisan('sample:german-fuel-prices')->assertExitCode(0);
+        }
+
+        // Not in the prices before the day is over.
+        $this->assertSame(0, FuelPrice::where('country', 'germany')->count());
+
+        $this->travelTo(Carbon::parse('2026-05-27 01:00', 'UTC'));
+        Http::swap(new Factory);
+        Http::fake(['*' => Http::response('', 500)]);
+        $this->artisan('import:fuel-prices')->assertExitCode(0);
+
+        $average = FuelPrice::where('country', 'germany')->sole();
+        $this->assertSame('2026-05-26', $average->date->toDateString());
+        $this->assertEquals(1.60, $average->price);
+        $this->assertSame(3, (int) $average->samples);
+
+        // The measurements are pruned after a week.
+        $this->travel(8)->days();
+        $this->artisan('sample:german-fuel-prices')->assertExitCode(1);
+        $this->assertSame(0, FuelPriceSample::count());
     }
 
     public function test_cached_statistics_are_cleared_when_a_refueling_is_created()

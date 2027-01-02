@@ -12,7 +12,10 @@ class Store
     public function handle($data, $next): array
     {
         try {
-            FuelPrice::upsert($data, ['date', 'country', 'fuel_type'], ['price']);
+            // All rows with the same columns, as an upsert wants them.
+            $rows = array_map(fn (array $price) => ['samples' => null, ...$price], $data);
+
+            FuelPrice::upsert($rows, ['date', 'country', 'fuel_type'], ['price', 'samples']);
 
             Log::channel('fuel-prices')->info('Fuel prices stored', [
                 'count' => count($data),

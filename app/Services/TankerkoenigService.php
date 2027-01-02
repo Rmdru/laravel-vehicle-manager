@@ -4,11 +4,44 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class TankerkoenigService
 {
+    /** A day of prices is a day in Germany. */
+    public const TIMEZONE = 'Europe/Berlin';
+
+    /**
+     * The median price of each fuel in Germany at this moment, by the fuel
+     * types of the app. Null when the API gives none.
+     *
+     * @return array{date: Carbon, prices: array<string, float>}|null
+     */
+    public function medians(): ?array
+    {
+        $response = json_decode($this->fetchGermanFuelPrices(), true);
+
+        if (! is_array($response) || ! isset($response['timestamp'])) {
+            return null;
+        }
+
+        $prices = [];
+
+        foreach (config('tankerkoenig.fuel_types') as $fuelType => $column) {
+            if (! isset($response[$column]['median'])) {
+                Log::channel('fuel-prices')->warning("Missing German fuel type data: {$fuelType}");
+
+                continue;
+            }
+
+            $prices[$fuelType] = (float) $response[$column]['median'];
+        }
+
+        return $prices === [] ? null : ['date' => Carbon::parse($response['timestamp'])->setTimezone(self::TIMEZONE), 'prices' => $prices];
+    }
+
     public function fetchGermanFuelPrices(): string
     {
         return $this->call('stats');

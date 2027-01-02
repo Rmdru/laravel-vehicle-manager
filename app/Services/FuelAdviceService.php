@@ -68,23 +68,30 @@ class FuelAdviceService
             return null;
         }
 
-        $abroad = collect((array) $facts['countries'])->where('worth_the_detour', true)->pluck('country')->map(fn ($country) => (string) $country)->values()->all();
+        $countries = collect((array) $facts['countries'])->keyBy('country');
+        $home = (string) $facts['home_country'];
+        $abroad = $countries->where('worth_the_detour', true)->pluck('country')->map(fn ($country) => (string) $country)->values()->all();
         $advisor = fn (bool $search = false, array $sources = [], ?string $key = null) => new FuelAdvisor(
-            self::LANGUAGES[$locale] ?? 'English', $facts['home_country'], $abroad, $search, $sources, $key, (bool) ($facts['old_fuel'] ?? false),
-            (bool) ($facts['super_plus_due'] ?? false),
+            self::LANGUAGES[$locale] ?? 'English', $home, $abroad, $search, $sources, $key, (bool) ($facts['old_fuel'] ?? false),
+            (bool) ($facts['super_plus_due'] ?? false), $countries->keys()->map(fn ($country) => (string) $country)->values()->all(),
         );
 
         [$response, $grounded] = $this->ask($facts, $advisor);
 
+        // The model recommends a country and explains; what to do there, and when, is what the rules say.
+        $country = in_array($response['country'] ?? null, $advisor()->countries(), true) ? (string) $response['country'] : $home;
+        $texts = $this->texts((array) ($response['countries'] ?? []), $countries->keys()->all());
+
         return $vehicle->fuelAdvices()->create([
             'locale' => $locale,
-            'action' => in_array($response['action'] ?? null, $advisor()->actions(), true) ? $response['action'] : 'anytime',
-            'country' => in_array($response['country'] ?? null, $advisor()->countries(), true) ? $response['country'] : null,
-            'recommended_date' => $this->date((string) ($response['recommended_date'] ?? '')),
+            'action' => $country === $home ? ($countries[$home]['verdict'] ?? 'anytime') : 'refuel_abroad',
+            'country' => $country,
+            'recommended_date' => $countries[$country]['verdict_date'] ?? null,
             'confidence' => in_array($response['confidence'] ?? null, FuelAdvice::CONFIDENCES, true) ? $response['confidence'] : 'low',
             'summary' => Str::limit(trim((string) ($response['summary'] ?? '')), 200),
-            'body' => trim((string) ($response['advice'] ?? '')),
-            'reasons' => array_values(array_filter(array_map('trim', (array) ($response['reasons'] ?? [])))),
+            'body' => $texts[$country]['body'] ?? '',
+            'reasons' => $texts[$country]['reasons'] ?? [],
+            'countries' => $texts,
             'sources' => $this->sources($response),
             'facts' => $facts,
             'model' => $response->meta->model ?? config('fuel_advice.model'),
@@ -197,15 +204,28 @@ class FuelAdviceService
     }
 
     /**
-     * The recommended day, never in the past. Null when the model named none.
+     * What the model wrote per country, of the countries there are prices of.
+     *
+     * @param  array<int, mixed>  $answers
+     * @param  array<int, int|string>  $countries
+     * @return array<string, array{body: string, reasons: list<string>}>
      */
-    private function date(string $value): ?Carbon
+    private function texts(array $answers, array $countries): array
     {
-        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
-            return null;
+        $texts = [];
+
+        foreach ($answers as $answer) {
+            $country = is_array($answer) ? ($answer['country'] ?? null) : null;
+
+            if (is_string($country) && in_array($country, $countries, true)) {
+                $texts[$country] = [
+                    'body' => trim((string) ($answer['advice'] ?? '')),
+                    'reasons' => array_values(array_filter(array_map(fn ($reason) => trim((string) $reason), (array) ($answer['reasons'] ?? [])))),
+                ];
+            }
         }
 
-        return rescue(fn () => Carbon::createFromFormat('Y-m-d', $value)->startOfDay()->max(today()), null, false);
+        return $texts;
     }
 
     public function latest(Vehicle $vehicle, string $locale): ?FuelAdvice
@@ -275,6 +295,7 @@ class FuelAdviceService
             'body' => $advice->body,
             'reasons' => $advice->reasons,
             'confidence' => $advice->confidence,
+            'countries' => $this->presentCountries($advice),
             'country' => $advice->country ? [
                 'name' => $countries[$advice->country]['name'] ?? $advice->country,
                 'isoCode' => $countries[$advice->country]['iso_code'] ?? null,
@@ -307,6 +328,55 @@ class FuelAdviceService
             'generatedAt' => $advice->created_at->isoFormat('D MMMM HH:mm'),
             'isCurrent' => $advice->created_at->isToday(),
         ];
+    }
+
+    /**
+     * The advice per country, the cheapest first, for the tabs of the dialog.
+     * None for an advice of before every country had one.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function presentCountries(FuelAdvice $advice): array
+    {
+        if ($advice->countries === null) {
+            return [];
+        }
+
+        $money = fn (float $value, int $digits = 3) => '€ '.number_format($value, $digits, ',', '.');
+        $day = fn (?string $date, string $format) => $date ? Carbon::parse($date)->isoFormat($format) : null;
+
+        return collect((array) ($advice->facts['countries'] ?? []))
+            ->map(function (array $facts) use ($advice, $money, $day) {
+                $key = (string) $facts['country'];
+                $change = $facts['change_7_days'] ?? null;
+                $savings = $facts['net_savings_per_full_tank_eur'] ?? null;
+                $distance = $facts['distance_from_driver_km'] ?? null;
+                $station = $this->cheapestStation($advice->facts, $key);
+
+                return [
+                    'key' => $key,
+                    'name' => config("countries.{$key}.name") ?? $key,
+                    'isoCode' => config("countries.{$key}.iso_code"),
+                    'recommended' => $key === $advice->country,
+                    'verdict' => $facts['verdict'] ?? 'anytime',
+                    'date' => $day($facts['verdict_date'] ?? null, 'dddd D MMMM'),
+                    'price' => $money((float) $facts['latest_price']).'/l',
+                    'priceDate' => $day($facts['latest_price_date'] ?? null, 'D MMMM'),
+                    'change' => $change === null ? null : ($change > 0 ? '+ ' : ($change < 0 ? '- ' : '')).$money(abs((float) $change)).'/l',
+                    'trend' => $change === null ? 0 : (float) $change <=> 0.0,
+                    'distance' => is_numeric($distance) ? '± '.$distance.' km' : null,
+                    'savings' => $savings === null ? null : ($savings < 0 ? '- ' : '').$money(abs((float) $savings), 2),
+                    'saves' => $savings !== null && $savings > 0,
+                    'station' => $station ? [
+                        'name' => $station['name'],
+                        'difference' => $money(abs((float) $station['average_difference_with_country_average'])).'/l',
+                    ] : null,
+                    'body' => $advice->countries[$key]['body'] ?? '',
+                    'reasons' => $advice->countries[$key]['reasons'] ?? [],
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     /**

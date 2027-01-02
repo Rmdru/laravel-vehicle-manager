@@ -343,7 +343,8 @@ class StationMap
     }
 
     /**
-     * The country of a place: as it is tagged, or else the smallest of the
+     * The country of a place: as it is tagged, or else by the borders of the
+     * countries. Just off the coast, as on a pier, the smallest of the
      * countries the trip planner covers whose box it lies in.
      */
     public function countryOf(Poi $poi): ?string
@@ -352,6 +353,12 @@ class StationMap
 
         if (strlen($tagged) === 2) {
             return $tagged;
+        }
+
+        $country = CountryBorders::at((float) $poi->latitude, (float) $poi->longitude);
+
+        if ($country !== null) {
+            return $country;
         }
 
         $best = null;

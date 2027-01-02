@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\FuelAdviceFacts;
 use App\Services\FuelAdviceService;
+use App\Services\FuelVerdict;
 use GuzzleHttp\Psr7\Response as Psr7Response;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -44,21 +45,21 @@ class FuelAdviceTest extends TestCase
     private function answer(array $overrides = []): array
     {
         return [
-            'action' => 'wait',
             'country' => 'netherlands',
-            'recommended_date' => '2026-10-20',
             'confidence' => 'medium',
             'summary' => 'Wacht tot maandag met tanken.',
-            'advice' => "De prijzen dalen.\n\n- Maandag is goedkoper.\n- Je tank is nog **halfvol**.",
-            'reasons' => ['De prijzen dalen.', 'Maandag is goedkoper.'],
+            'countries' => [
+                ['country' => 'netherlands', 'advice' => "De prijzen dalen.\n\n- Maandag is goedkoper.\n- Je tank is nog **halfvol**.", 'reasons' => ['De prijzen dalen.', 'Maandag is goedkoper.']],
+                ['country' => 'germany', 'advice' => 'Duitsland is te ver weg.', 'reasons' => ['De omweg kost meer.']],
+            ],
             ...$overrides,
         ];
     }
 
-    private function prices(): void
+    private function prices(float $perDay = 0.01): void
     {
         foreach (range(0, 13) as $day) {
-            FuelPrice::create(['country' => 'netherlands', 'fuel_type' => 'Unleaded 95 (E10)', 'date' => today()->subDays($day), 'price' => 2.40 - $day * 0.01]);
+            FuelPrice::create(['country' => 'netherlands', 'fuel_type' => 'Unleaded 95 (E10)', 'date' => today()->subDays($day), 'price' => 2.40 - $day * $perDay]);
             FuelPrice::create(['country' => 'germany', 'fuel_type' => 'Unleaded 95 (E5)', 'date' => today()->subDays($day), 'price' => 2.10]);
         }
     }
@@ -120,7 +121,7 @@ class FuelAdviceTest extends TestCase
 
     public function test_without_a_city_the_driver_is_taken_to_live_in_the_country_of_registration()
     {
-        FuelAdvisor::fake([$this->answer(['action' => 'refuel_abroad', 'country' => 'germany'])]);
+        FuelAdvisor::fake([$this->answer(['country' => 'germany'])]);
 
         $vehicle = $this->signInWithVehicle();
         $this->prices();
@@ -132,14 +133,14 @@ class FuelAdviceTest extends TestCase
         $this->assertFalse($advice->facts['countries'][0]['worth_the_detour']);
         // Refueling abroad is no option: not to the model, and not when it answers so anyway.
         $this->assertSame('anytime', $advice->action);
-        $this->assertNull($advice->country);
-        FuelAdvisor::assertPrompted(fn (AgentPrompt $prompt) => ! in_array('refuel_abroad', $prompt->agent->actions(), true)
-            && $prompt->agent->countries() === ['netherlands']);
+        $this->assertSame('netherlands', $advice->country);
+        $this->assertSame('only_if_there', $advice->facts['countries'][0]['verdict']);
+        FuelAdvisor::assertPrompted(fn (AgentPrompt $prompt) => $prompt->agent->countries() === ['netherlands']);
     }
 
     public function test_refueling_abroad_is_worth_it_from_a_city_near_the_border()
     {
-        FuelAdvisor::fake([$this->answer(['action' => 'refuel_abroad', 'country' => 'germany'])]);
+        FuelAdvisor::fake([$this->answer(['country' => 'germany'])]);
 
         Http::swap(new Factory);
         Http::fake(['*geocoding*' => Http::response(['results' => [['latitude' => 51.37, 'longitude' => 6.17, 'country_code' => 'NL']]])]);
@@ -203,7 +204,7 @@ class FuelAdviceTest extends TestCase
 
     public function test_with_old_fuel_in_the_tank_the_first_kilometers_of_the_detour_are_free()
     {
-        FuelAdvisor::fake([$this->answer(['action' => 'refuel_abroad', 'country' => 'germany'])]);
+        FuelAdvisor::fake([$this->answer(['country' => 'germany'])]);
 
         // Amersfoort is about 90 km from Germany by road: of those, 50 are free.
         $germany = $this->germanyWithOldFuelFrom('Amersfoort', 52.156, 5.387);
@@ -216,7 +217,7 @@ class FuelAdviceTest extends TestCase
 
         app(FuelAdviceService::class)->generate(Vehicle::query()->sole(), 'en');
 
-        FuelAdvisor::assertPrompted(fn (AgentPrompt $prompt) => in_array('refuel_abroad', $prompt->agent->actions(), true)
+        FuelAdvisor::assertPrompted(fn (AgentPrompt $prompt) => in_array('germany', $prompt->agent->countries(), true)
             && str_contains($prompt->agent->instructions(), 'free_km_one_way_for_old_fuel kilometers each way do not count'));
     }
 
@@ -407,12 +408,12 @@ class FuelAdviceTest extends TestCase
 
     public function test_the_advice_tells_how_the_previous_advice_turned_out()
     {
-        FuelAdvisor::fake([$this->answer(['action' => 'wait', 'recommended_date' => '2026-10-15']), $this->answer()]);
+        FuelAdvisor::fake([$this->answer(), $this->answer()]);
 
-        // Three days ago: wait until the 15th, with 2.40 in the Netherlands.
-        $this->travelTo('2026-10-14 12:00:00');
+        // Going down: wait three days, until the 16th, with 2.40 in the Netherlands.
+        $this->travelTo('2026-10-13 12:00:00');
         $vehicle = $this->signInWithVehicle();
-        $this->prices();
+        $this->prices(-0.01);
         $this->refuelings($vehicle);
         app(FuelAdviceService::class)->generate($vehicle, 'en');
 
@@ -477,7 +478,8 @@ class FuelAdviceTest extends TestCase
 
     public function test_an_urgent_advice_is_on_top_of_the_notifications()
     {
-        FuelAdvisor::fake([$this->answer(['action' => 'refuel_now', 'confidence' => 'high', 'summary' => 'Tank vandaag nog.'])]);
+        // The prices are going up.
+        FuelAdvisor::fake([$this->answer(['confidence' => 'high', 'summary' => 'Tank vandaag nog.'])]);
 
         $vehicle = $this->signInWithVehicle();
         $this->prices();
@@ -497,10 +499,11 @@ class FuelAdviceTest extends TestCase
 
     public function test_an_advice_for_another_day_is_no_notification()
     {
-        FuelAdvisor::fake([$this->answer(['action' => 'wait', 'recommended_date' => '2026-10-21'])]);
+        FuelAdvisor::fake([$this->answer()]);
 
+        // Going down: wait three days.
         $vehicle = $this->signInWithVehicle();
-        $this->prices();
+        $this->prices(-0.01);
         app(FuelAdviceService::class)->generate($vehicle, 'en');
 
         $this->get(route('dashboard'))
@@ -512,11 +515,8 @@ class FuelAdviceTest extends TestCase
 
     public function test_an_advice_for_tomorrow_is_a_notification()
     {
-        FuelAdvisor::fake([$this->answer(['action' => 'wait', 'recommended_date' => '2026-10-18'])]);
-
         $vehicle = $this->signInWithVehicle();
-        $this->prices();
-        app(FuelAdviceService::class)->generate($vehicle, 'en');
+        $vehicle->fuelAdvices()->create([...$this->advice(), 'locale' => 'en', 'action' => 'wait', 'country' => 'netherlands', 'recommended_date' => '2026-10-18']);
 
         $this->get(route('dashboard'))
             ->assertInertia(fn (Assert $page) => $page
@@ -524,6 +524,80 @@ class FuelAdviceTest extends TestCase
                     ->where('notifications.0.key', 'fuel_advice')
                     ->where('notifications.0.type', 'info')
                     ->etc()));
+    }
+
+    public function test_the_dialog_has_the_advice_of_every_country_with_the_recommended_one_marked()
+    {
+        FuelAdvisor::fake([$this->answer()]);
+
+        $vehicle = $this->signInWithVehicle();
+        $vehicle->user->update(['city' => 'Amsterdam', 'latitude' => 52.37, 'longitude' => 4.90]);
+        $this->prices(-0.01);
+        $this->refuelings($vehicle);
+        app(FuelAdviceService::class)->generate($vehicle->refresh(), 'en');
+
+        $this->get(route('dashboard'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->loadDeferredProps('fuel', fn (Assert $reload) => $reload
+                    ->has('fuelAdvice.advice.countries', 2)
+                    ->where('fuelAdvice.advice.countries.0.key', 'germany')
+                    ->where('fuelAdvice.advice.countries.0.recommended', false)
+                    ->where('fuelAdvice.advice.countries.0.verdict', 'not_worth_it')
+                    ->where('fuelAdvice.advice.countries.0.body', 'Duitsland is te ver weg.')
+                    ->where('fuelAdvice.advice.countries.0.saves', false)
+                    ->where('fuelAdvice.advice.countries.1.recommended', true)
+                    ->where('fuelAdvice.advice.countries.1.verdict', 'wait')
+                    ->where('fuelAdvice.advice.countries.1.change', '- € 0,070/l')
+                    ->where('fuelAdvice.advice.countries.1.reasons', ['De prijzen dalen.', 'Maandag is goedkoper.'])
+                    ->etc()));
+    }
+
+    public function test_an_advice_of_before_the_countries_still_shows()
+    {
+        $vehicle = $this->signInWithVehicle();
+        $vehicle->fuelAdvices()->create([...$this->advice(), 'locale' => 'en']);
+
+        $this->get(route('dashboard'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->loadDeferredProps('fuel', fn (Assert $reload) => $reload
+                    ->where('fuelAdvice.advice.countries', [])
+                    ->where('fuelAdvice.advice.body', 'Geen verschil.')
+                    ->etc()));
+    }
+
+    public function test_now_or_later_follows_the_prices_and_the_tank()
+    {
+        $tank = fn (int $percentage, int $days) => ['estimated_tank_percentage_now' => $percentage, 'expected_date' => today()->addDays($days)->toDateString()];
+        $verdict = fn (array $country, ?array $next, bool $oldFuel = false) => FuelVerdict::of($country, true, $next, $oldFuel);
+        $down = ['change_7_days' => -0.03, 'change_3_days' => -0.01];
+        $up = ['change_7_days' => 0.03, 'change_3_days' => 0.01];
+
+        // Going down: wait, but not past the day the tank is due.
+        $this->assertSame(['wait', '2026-10-20'], array_values(array_intersect_key($verdict($down, $tank(50, 8)), ['verdict' => 1, 'verdict_date' => 1])));
+        $this->assertSame('2026-10-19', $verdict($down, $tank(30, 2))['verdict_date']);
+        // Unless the tank is due, or the fuel in it is getting old.
+        $this->assertSame('refuel_now', $verdict($down, $tank(18, 2))['verdict']);
+        $this->assertSame('refuel_now', $verdict($down, $tank(30, 1))['verdict']);
+        $this->assertSame('refuel_now', $verdict($down, $tank(50, 8), true)['verdict']);
+        // Prices that turned the last days are no trend.
+        $this->assertSame('anytime', $verdict(['change_7_days' => -0.03, 'change_3_days' => 0.01], $tank(50, 8))['verdict']);
+
+        $this->assertSame('refuel_now', $verdict($up, $tank(50, 8))['verdict']);
+        $this->assertSame('anytime', $verdict($up, $tank(90, 14))['verdict']);
+        $this->assertSame('anytime', $verdict([], null)['verdict']);
+    }
+
+    public function test_the_average_of_a_day_is_not_compared_with_the_price_of_a_moment()
+    {
+        $vehicle = $this->signInWithVehicle();
+        $this->prices();
+        // Measured at night until yesterday; today is the first average.
+        FuelPrice::query()->where('country', 'germany')->whereDate('date', today())->update(['price' => 2.00, 'samples' => 6]);
+
+        $germany = collect(app(FuelAdviceFacts::class)->for($vehicle)['countries'])->firstWhere('country', 'germany');
+
+        $this->assertEquals(2.00, $germany['latest_price']);
+        $this->assertArrayNotHasKey('change_7_days', $germany);
     }
 
     public function test_there_are_no_facts_for_a_vehicle_that_does_not_use_fuel()
@@ -539,7 +613,7 @@ class FuelAdviceTest extends TestCase
         FuelAdvisor::fake([$this->answer()]);
 
         $vehicle = $this->signInWithVehicle();
-        $this->prices();
+        $this->prices(-0.01);
         $this->refuelings($vehicle);
 
         $advice = app(FuelAdviceService::class)->generate($vehicle, 'nl');
@@ -559,16 +633,16 @@ class FuelAdviceTest extends TestCase
 
     public function test_what_the_model_makes_up_is_left_out()
     {
-        FuelAdvisor::fake([$this->answer(['action' => 'panic', 'country' => 'atlantis', 'recommended_date' => '2026-10-01', 'confidence' => 'total'])]);
+        FuelAdvisor::fake([$this->answer(['country' => 'atlantis', 'confidence' => 'total', 'countries' => [['country' => 'atlantis', 'advice' => 'Swim.', 'reasons' => []]]])]);
 
         $vehicle = $this->signInWithVehicle();
         $this->prices();
 
         $advice = app(FuelAdviceService::class)->generate($vehicle, 'en');
 
-        $this->assertSame('anytime', $advice->action);
-        $this->assertNull($advice->country);
-        $this->assertSame('2026-10-17', $advice->recommended_date->toDateString());
+        $this->assertSame('netherlands', $advice->country);
+        $this->assertSame([], $advice->countries);
+        $this->assertSame('', $advice->body);
         $this->assertSame('low', $advice->confidence);
     }
 
