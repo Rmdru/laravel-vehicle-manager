@@ -103,7 +103,7 @@ class StationMapTest extends TestCase
             'data.economie.gouv.fr/*/exports/json*' => Http::response([
                 ['id' => 75001, 'geom' => ['lat' => 48.86, 'lon' => 2.35], 'ville' => 'Paris', 'e10_prix' => 1.799, 'e10_maj' => '2026-11-07T08:00:00+01:00', 'gazole_prix' => 1.689],
             ]),
-            'sedeaplicaciones.minetur.gob.es/*' => Http::response(['ListaEESSPrecio' => [
+            'energia.serviciosmin.gob.es/*' => Http::response(['ListaEESSPrecio' => [
                 ['IDEESS' => '1', 'Latitud' => '40,41', 'Longitud (WGS84)' => '-3,70', 'Rótulo' => 'REPSOL', 'Localidad' => 'MADRID', 'Tipo Venta' => 'P', 'Precio Gasolina 95 E5' => '1,549'],
                 ['IDEESS' => '2', 'Latitud' => '40,42', 'Longitud (WGS84)' => '-3,71', 'Tipo Venta' => 'R', 'Precio Gasolina 95 E5' => '1,299'],
             ]]),

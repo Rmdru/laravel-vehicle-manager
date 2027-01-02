@@ -153,7 +153,7 @@ return [
     'prices' => [
         'france_url' => 'https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records',
         'austria_url' => 'https://api.e-control.at/sprit/1.0/search/gas-stations/by-address',
-        'spain_url' => 'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/',
+        'spain_url' => 'https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/',
         // Italy: the ministry publishes every morning the prices of all gas
         // stations, self service and served apart, and their locations. Not
         // always reachable from abroad: then Italy has no prices of its own.
